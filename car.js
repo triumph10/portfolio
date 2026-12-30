@@ -1,6 +1,6 @@
 /* An F1-style car as a 3D technical drawing (WebGL2, no libraries).
-   The shape is built here from curves: surfaces are filled with blueprint navy
-   so they hide what is behind them, then outlines, panel lines and lettering are
+   The shape is built here from curves: surfaces are filled dark so they
+    hide what is behind them, then outlines, panel lines and lettering are
    drawn on top. Own design, no real team or sponsor logos: the lettering is the
    tools Siddesh works with.
    Units are centimetres. x: front wing (0) to rear wing (552), y: up, z: sideways. */
@@ -35,7 +35,7 @@ function raceCar() {
 
   // ── MODEL BUILDER ────────────────────────────────────────────
   // Line kinds: 0 edge, 1 fine panel line, 2 red, 3 strong edge
-  const GROUPS = ['car', 'front', 'rear', 'flap', 'dims'];
+  const GROUPS = ['car', 'front', 'rear', 'flap'];
   let model = null;
   // table: where each word sits in the lettering texture, from atlas()
   function build(table) {
@@ -178,14 +178,18 @@ function raceCar() {
     };
 
     // ── Nose and chassis
-    const nose = shell([[4, 6, 20, 14.5, 2.4], [12, 9.5, 25, 13.5, 2.8], [30, 12, 31, 15, 3.2], [60, 14, 40, 20, 3.8], [100, 18, 51, 27, 4], [140, 22.5, 60, 31, 4.4], [180, 28, 66, 30, 4.8], [210, 32, 68, 26, 5], [232, 34, 67.5, 20, 5.4]]);
+    const noseRows = [[4, 6, 20, 14.5, 2.4], [12, 9.5, 25, 13.5, 2.8], [30, 12, 31, 15, 3.2], [60, 14, 40, 20, 3.8], [100, 18, 51, 27, 4], [140, 22.5, 60, 31, 4.4], [180, 28, 66, 30, 4.8], [210, 32, 68, 26, 5], [232, 34, 67.5, 20, 5.4]], nose = shell(noseRows);
     surface('car', { crease: 40 }, s => {
       s.grid(nose, 48, 56, [4, 8, 12, 17, 22, 27, 32, 37, 42], [3, 7, 10, 14, 18, 38, 42, 46, 49, 53]);
       s.fan(ring(nose, 0, 56));
     });
-    const top = (u, v) => { const q = nose(u, v); return [q[0], q[1] + .45, q[2]]; };
-    letter('car', top, .2, 0, '10', 14, 1, -1, { turn: true });
-    letter('car', top, .5, 0, 'SIDDESH', 7.5, 1, -1, { turn: true });
+    // Top of the nose measured in even steps across, so lettering keeps its proportions
+    const top = (u, v) => {
+      const [x, hw, yt, yb, n] = spline(noseRows, lerp(4, 232, u)), z = v * 20;
+      return [x, (yt + yb) / 2 + (yt - yb) / 2 * max(0, 1 - abs(z / hw) ** n) ** (1 / n) + .45, z];
+    };
+    letter('car', top, .2, 0, '10', 11, 1, -1, { turn: true });
+    letter('car', top, .5, 0, 'SIDDESH', 5, 1, -1, { turn: true });
     letter('car', nose, .67, .2, 'AWS', 9, 1, 1, { mirror: true });
     letter('car', nose, .87, .21, 'FASTAPI', 7, 1, 1, { mirror: true });
     for (const x of [150, 172]) tube('car', [[x, 62, 0], [x, 67, 0], [x - 7, 67.5, 0]], .5, {}, 6);
@@ -350,8 +354,6 @@ function raceCar() {
     }
     wheel('front', 105, 84, 15.5);
     wheel('rear', 465, 80, 19.5);
-    // Wake deflector over each front tyre
-    surface('car', { mirror: true }, s => { const f = o => (u, v) => { const a = rad(lerp(150, 62, u)), r = lerp(38, 38 + 9 * sin(u * PI) ** .6, v); return [105 + r * cos(a), 36 + r * sin(a), 71 + o - 2 * v]; }; s.grid(f(0), 20, 2); s.grid(f(.7), 20, 2); });
 
     // ── Tail: crash structure, light, exhaust
     surface('car', { crease: 40 }, s => { const f = shell([[500, 9, 42, 26, 4], [530, 6, 40, 29, 4], [542, 5, 39, 30, 4]]); s.grid(f, 8, 32, [4]); s.fan(ring(f, 1, 32)); });
@@ -376,18 +378,6 @@ function raceCar() {
     surface('flap', { crease: 50, tone: .3, kind: 3 }, s => { s.grid(flap, 20, 26, [5, 15]); s.fan(ring(flap, 0, 26)); s.fan(ring(flap, 1, 26)); });
     letter('flap', (u, v) => { const p = flap(u, lerp(.94, .56, v)); return [p[0], p[1] - .15, p[2]]; }, .5, .42, 'SIDDESH PATIL', 9.5, -1, 1);
 
-    // ── Dimensions drawn on the floor
-    const dim = (a, b, text, off) => {
-      const d = norm(sub(b, a)), s = [d[2], 0, -d[0]], pt = (p, k, l) => [p[0] + d[0] * k + s[0] * l, .1, p[2] + d[2] * k + s[2] * l];
-      const L = hypot(...sub(b, a)), gap = 26;
-      stroke('dims', [pt(a, 0, 0), pt(a, L / 2 - gap, 0)]); stroke('dims', [pt(a, L / 2 + gap, 0), pt(b, 0, 0)]);
-      for (const [p, k] of [[a, 1], [b, -1]]) { stroke('dims', [pt(p, 7 * k, -3), pt(p, 0, 0), pt(p, 7 * k, 3)]); stroke('dims', [pt(p, 0, -off), pt(p, 0, 7)], 1); }
-      return (u, v) => pt(a, u * L, (v - .5) * 20);
-    };
-    letter('dims', dim([105, 0, 120], [465, 0, 120], '', 18), .5, .5, '3600', 11, 1, -1, { plain: true });
-    letter('dims', dim([0, 0, 145], [552, 0, 145], '', 40), .5, .5, '5520', 11, 1, -1, { plain: true });
-    letter('dims', dim([-26, 0, 99], [-26, 0, -99], '', 14), .5, .5, '1980', 11, -1, 1, { plain: true });
-
     for (const k of GROUPS) {
       const out = [];
       for (const { w, at } of g[k].decals) {
@@ -402,13 +392,13 @@ function raceCar() {
   }
 
   // ── LETTERING TEXTURE ────────────────────────────────────────
-  const WORDS = ['10', 'SIDDESH', 'SIDDESH PATIL', 'AWS', 'FASTAPI', 'PYTHON', 'DOCKER', 'TERRAFORM', 'GITHUB ACTIONS', 'FAISS', 'CLOUD', '3600', '5520', '1980'];
+  const WORDS = ['10', 'SIDDESH', 'SIDDESH PATIL', 'AWS', 'FASTAPI', 'PYTHON', 'DOCKER', 'TERRAFORM', 'GITHUB ACTIONS', 'FAISS', 'CLOUD'];
   function atlas() {
     const cv = document.createElement('canvas'), cx = cv.getContext('2d'), table = {}, line = 150;
     cv.width = 2048; cv.height = 1024;
     let x = 8, y = 8;
     for (const text of WORDS) {
-      cx.font = /^\d{4}$/.test(text) ? '500 130px Familjen, sans-serif' : 'italic 900 150px Anybody, Impact, sans-serif';
+      cx.font = 'italic 900 150px Anybody, Impact, sans-serif';
       const w = Math.ceil(cx.measureText(text).width) + 24;
       if (x + w > cv.width - 8) { x = 8; y += line + 16; }
       cx.fillStyle = '#fff'; cx.fillText(text, x + 8, y + line - 22);
@@ -419,7 +409,7 @@ function raceCar() {
   }
   // Shapes are worked out in a background thread so the page never freezes
   async function load() {
-    await Promise.race([Promise.all([document.fonts.load('italic 900 100px Anybody'), document.fonts.load('500 16px Familjen')]), new Promise(ok => setTimeout(ok, 2500))]).catch(() => {});
+    await Promise.race([document.fonts.load('italic 900 100px Anybody'), new Promise(ok => setTimeout(ok, 2500))]).catch(() => {});
     const { cv, table } = atlas();
     const groups = await new Promise((ok, fail) => {
       const src = `const car = (${raceCar})(); onmessage = e => { const g = car.build(e.data); postMessage(g, Object.values(g).flatMap(k => Object.values(k).map(a => a.buffer))); };`;
@@ -504,12 +494,46 @@ function raceCar() {
     paper: [`#version 300 es
       void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., .9999, 1.); }`,
       `#version 300 es
-      precision highp float; uniform vec3 back, ink; uniform vec2 screen; uniform float scale; out vec4 o;
-      float rule(vec2 p, float s){ vec2 q = abs(fract(p / s) - .5) * s; return 1. - smoothstep(0., 1., min(s * .5 - max(q.x, q.y), 1.)); }
+      precision highp float; uniform vec3 back, ink; uniform vec2 screen; out vec4 o;
       void main(){
-        vec2 p = (gl_FragCoord.xy - screen * .5) / scale, c = gl_FragCoord.xy / screen - .5;
-        vec3 b = back * (1.12 - dot(c, c) * .75);
-        o = vec4(mix(b, ink, rule(p, 22.) * .035 + rule(p, 110.) * .05), 1.);
+        // Dark studio: a soft warm light low behind the car
+        vec2 c = gl_FragCoord.xy / screen - vec2(.5, .56);
+        float g = exp(-dot(c * vec2(1.5, 2.6), c * vec2(1.5, 2.6)) * 2.2);
+        float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - .5;
+        o = vec4(back + ink * g * .085 + n * .006, 1.);
+      }`],
+    // Race track: everything is a function of distance travelled, blurred by speed
+    road: [`#version 300 es
+      uniform mat4 M; out vec2 g;
+      void main(){ g = vec2(mix(-6000., 6000., float(gl_VertexID & 1)), mix(-1800., 1800., float(gl_VertexID >> 1))); gl_Position = M * vec4(g.x, 0., g.y, 1.); }`,
+      `#version 300 es
+      precision highp float; in vec2 g; uniform vec3 eye, back, ink, red; uniform float went, blur, shift; out vec4 o;
+      float area(float x, float d){ return floor(x) * d + min(fract(x), d); }
+      float dash(float x, float period, float d, float w){ w = max(w, .5) / period; x /= period; return clamp((area(x + w * .5, d) - area(x - w * .5, d)) / w, 0., 1.); }
+      float strip(float z, float a, float b, float w){ return clamp((z - a) / w + .5, 0., 1.) * clamp((b - z) / w + .5, 0., 1.); }
+      float hash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      void main(){
+        float x = g.x - went, z = abs(g.y), wx = fwidth(g.x) + blur, wz = max(fwidth(g.y), .01);
+        float far = distance(vec3(g.x, 0., g.y), eye);
+        vec3 c = back * 1.5 + ink * .018;
+        // Asphalt grain, stretched along the direction of travel, and worn tyre lines
+        float grain = noise(vec2(x / 46., g.y / 1.7)) * .6 + noise(vec2(x / 150., g.y / 5.)) * .4;
+        c += ink * (grain - .5) * .075 * clamp(1.6 / wz, 0., 1.) * step(z, 520.);
+        c *= 1. - .32 * exp(-pow((z - 82.) / 17., 2.));
+        // Lights over the track sweep past as soft bands
+        c += ink * .055 * dash(x, 1400., .2, wx + 260.) * step(z, 514.);
+        // Lane dashes, edge line, kerb, and marks on the run-off
+        c = mix(c, ink, strip(z, 150., 159., wz) * dash(x, 700., .42, wx) * .62);
+        c = mix(c, ink, strip(z, 500., 514., wz) * .8);
+        float k = dash(x, 280., .5, wx);
+        c = mix(c, mix(ink * .8, red * .78, k), strip(z, 514., 590., wz) * .85);
+        c = mix(c, back, smoothstep(590., 600., z) * .75);
+        c = mix(c, ink, step(600., z) * dash(x, 700., .02, wx) * .5);
+        // Shadow under the car
+        vec2 q = vec2(max(abs(g.x - shift - 285.) - 235., 0.), max(z - 62., 0.));
+        c *= 1. - .8 * exp(-dot(q, q) / 900.);
+        o = vec4(c, (1. - smoothstep(700., 3600., far)) * (1. - smoothstep(700., 1700., z)));
       }`],
     slot: [HEAD + ` uniform vec4 box; void main(){ vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); gl_Position = M * vec4(528.2, mix(box.x, box.y, q.y), mix(-box.z, box.z, q.x), 1.); }`,
       `#version 300 es
@@ -575,7 +599,7 @@ function raceCar() {
     gl.polygonOffset(1, 1);
 
     /* o: cam, C colours, shift (car position), roll (wheels), open (flap 0..1),
-       dims (0..1), fog (distance), slot (colour or null), weight (line thickness) */
+       went (distance driven), blur (cm per frame), fog (distance), slot (colour or null), weight (line thickness) */
     return function draw(o) {
       const w = canvas.width, h = canvas.height, M = camera(o.cam, w, h), C = o.C;
       gl.viewport(0, 0, w, h);
@@ -587,7 +611,7 @@ function raceCar() {
         if (u.M) gl.uniformMatrix4fv(u.M, false, M);
         if (u.eye) gl.uniform3fv(u.eye, o.cam.eye);
         if (u.screen) gl.uniform2f(u.screen, w, h);
-        if (u.scale) gl.uniform1f(u.scale, o.dpr * (k === 'paper' ? 1 : o.weight || 1));
+        if (u.scale) gl.uniform1f(u.scale, o.dpr * (o.weight || 1));
         if (u.fog) gl.uniform1f(u.fog, o.fog);
         for (const c of ['back', 'body', 'lit', 'ink', 'red']) if (u[c]) gl.uniform3fv(u[c], C[c]);
         return u;
@@ -596,15 +620,18 @@ function raceCar() {
         const a = k === 'flap' ? flapAngle(o.open) : k === 'front' || k === 'rear' ? o.roll || 0 : 0;
         const p = k === 'flap' ? HINGE : k === 'front' ? [105, 36] : k === 'rear' ? [465, 36] : [0, 0];
         gl.uniform2f(u.piv, ...p); gl.uniform2f(u.rot, cos(a), sin(a));
-        gl.uniform1f(u.shift, k === 'dims' ? 0 : o.shift || 0);
-        if (u.alpha) gl.uniform1f(u.alpha, k === 'dims' ? o.dims || 0 : 1);
+        gl.uniform1f(u.shift, o.shift || 0);
+        if (u.alpha) gl.uniform1f(u.alpha, 1);
       };
-      const shown = GROUPS.filter(k => k !== 'dims' || o.dims > 0);
 
-      gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(none); use('paper'); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(none); use('paper'); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const road = use('road');
+      gl.uniform1f(road.went, (o.went || 0) % 84000); gl.uniform1f(road.blur, o.blur || 0); gl.uniform1f(road.shift, o.shift || 0);
+      gl.enable(gl.BLEND); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       let u = use('face');
-      for (const k of shown) { const f = parts[k].face; if (!f.n) continue; pose(u, k); gl.bindVertexArray(f.v); gl.drawArrays(gl.TRIANGLES, 0, f.n); }
+      for (const k of GROUPS) { const f = parts[k].face; if (!f.n) continue; pose(u, k); gl.bindVertexArray(f.v); gl.drawArrays(gl.TRIANGLES, 0, f.n); }
       if (o.slot) {
         u = use('slot'); gl.bindVertexArray(none);
         gl.uniform4f(u.box, SLOT.bottom, slotTop(o.open), SLOT.half, 0); gl.uniform3fv(u.glow, o.slot);
@@ -613,10 +640,10 @@ function raceCar() {
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.enable(gl.BLEND); gl.depthMask(false);
       u = use('text');
-      for (const k of shown) { const f = parts[k].text; if (!f.n) continue; pose(u, k); gl.bindVertexArray(f.v); gl.drawArrays(gl.TRIANGLES, 0, f.n); }
+      for (const k of GROUPS) { const f = parts[k].text; if (!f.n) continue; pose(u, k); gl.bindVertexArray(f.v); gl.drawArrays(gl.TRIANGLES, 0, f.n); }
       for (const n of ['line', 'rim']) {
         u = use(n);
-        for (const k of shown) { const f = parts[k][n]; if (!f.n) continue; pose(u, k); gl.bindVertexArray(f.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.n); }
+        for (const k of GROUPS) { const f = parts[k][n]; if (!f.n) continue; pose(u, k); gl.bindVertexArray(f.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.n); }
       }
       // Screen position (0..1) of a point on the car, for the labels
       return p => { const q = [0, 1, 3].map(i => M[i] * p[0] + M[4 + i] * p[1] + M[8 + i] * p[2] + M[12 + i]); return [(q[0] / q[2] + 1) / 2, (1 - q[1] / q[2]) / 2, q[2]]; };

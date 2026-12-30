@@ -1,6 +1,6 @@
-/* The opening is one camera move around a 3D blueprint of an F1 car (car.js).
-   The car drives towards the camera, which then climbs from the front wing to the
-   driver. After that, scroll takes the camera round to the rear wing, opens the
+/* The opening is one camera move around a 3D drawing of an F1 car (car.js).
+   The car is at speed the whole time. The camera meets it head-on and sweeps past
+   the front wing up to the driver without stopping. After that, scroll takes the camera round to the rear wing, opens the
    DRS and flies through the slot into the page. */
 (() => {
   const root = document.documentElement;
@@ -20,23 +20,23 @@
 
   // ── THEME ────────────────────────────────────────────────────
   const toggle = $('#themeToggle');
-  // The blueprint keeps its own colours in both themes
-  const C = { back: hex('#06203f'), body: hex('#051a35'), lit: hex('#174374'), ink: hex('#e8f1ff'), red: hex('#ff5a45') };
+  // The opening keeps its own colours in both themes. red is the accent.
+  const C = { back: hex('#09090b'), body: hex('#0d0d10'), lit: hex('#45403a'), ink: hex('#f3ecdf'), red: hex('#d9a94e') };
   let paper = [1, 1, 1];
   function paintTheme() {
     const dark = root.dataset.theme === 'dark';
     toggle.textContent = dark ? 'Day' : 'Night';
     toggle.setAttribute('aria-label', dark ? 'Switch to day theme' : 'Switch to night theme');
-    $('#ghchart').src = `https://ghchart.rshah.org/${dark ? 'ff7a5c' : '1b22b8'}/triumph10`;
+    $('#ghchart').src = `https://ghchart.rshah.org/${dark ? 'd9a94e' : '96650f'}/triumph10`;
     paper = hex(cssVar('--sheet'));
     paintBar();
     dirty = footDirty = true;
   }
-  // The top bar is blueprint navy while the opening is on screen
+  // The top bar is black while the opening is on screen
   let onPrint = !still;
   function paintBar() {
     root.classList.toggle('print', onPrint);
-    $('meta[name="theme-color"]').content = onPrint ? '#061c38' : cssVar('--sheet');
+    $('meta[name="theme-color"]').content = onPrint ? '#0b0b0d' : cssVar('--sheet');
   }
   toggle.addEventListener('click', () => {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -57,21 +57,25 @@
   document.querySelectorAll('section[id]').forEach(el => { if (still || el !== about) sectionWatch.observe(el); });
 
   // ── CAMERA ───────────────────────────────────────────────────
-  const INTRO = 4.2, ARRIVE = 1.9;       // seconds: opening ends, car has stopped
+  const INTRO = 4.8;                     // seconds until the camera settles on the driver
+  const SPEED = 2600, SPIN = 15;         // road, cm per second; wheels, radians per second
   let W, H, CH, travel = 1, dpr = 1, tall = false;
   let time = still || scrollY > 40 || location.hash.length > 1 ? INTRO : 0, rate = 1, started = false;
+  let went = 0;                          // distance driven
   let p = 0;                             // smoothed scroll progress through the opening
 
   // Each row: when, camera position, what it looks at, field of view, where that lands on screen.
   // Wide screens put the driver on the right, clear of the title card; phones put them above it.
   const PATH = {
     wide: {
-      intro: [[0, -165, 40, 92, 18, 24, 14, 34, .5, .52], [.45, -60, 74, 138, 110, 44, 4, 33, .54, .52], [1, 118, 98, 100, 268, 80, 0, 29, .69, .46]],
+      intro: [[0, -1500, 36, 24, 60, 42, 0, 30, .5, .5], [.3, -430, 44, 66, 44, 36, 3, 32, .5, .5], [.52, -160, 57, 98, 66, 36, 7, 34, .5, .52],
+        [.72, -34, 78, 116, 142, 54, 4, 33, .55, .51], [.88, 62, 91, 110, 215, 70, 1, 30.5, .63, .48], [1, 118, 98, 100, 268, 80, 0, 29, .69, .46]],
       scroll: [[.05, 118, 98, 100, 268, 80, 0, 29, .69, .46], [.17, 160, 120, 360, 275, 58, 0, 34, .56, .5], [.29, 290, 185, 620, 283, 46, 0, 36, .5, .52],
         [.42, 660, 135, 430, 430, 62, 0, 34, .5, .52], [.54, 830, 122, 90, 528, 78, 0, 30, .5, .52], [.64, 795, 89, 0, 528, 88.7, 0, 30, .5, .5]],
     },
     tall: {
-      intro: [[0, -225, 62, 120, 22, 22, 4, 45, .5, .5], [.45, -90, 95, 170, 100, 46, 2, 40, .5, .46], [1, 98, 102, 108, 269, 80, 0, 38, .55, .33]],
+      intro: [[0, -1700, 44, 24, 60, 44, 0, 34, .5, .5], [.3, -560, 54, 78, 44, 36, 2, 38, .5, .5], [.52, -230, 70, 118, 62, 36, 4, 42, .5, .5],
+        [.72, -80, 90, 134, 136, 54, 3, 41, .5, .45], [.88, 32, 99, 122, 214, 70, 1, 39, .53, .38], [1, 98, 102, 108, 269, 80, 0, 38, .55, .33]],
       scroll: [[.05, 98, 102, 108, 269, 80, 0, 38, .55, .33], [.17, 60, 190, 460, 262, 56, 0, 42, .5, .46], [.29, 40, 330, 830, 280, 40, 0, 42, .5, .5],
         [.42, 760, 260, 560, 420, 60, 0, 42, .5, .5], [.54, 960, 150, 110, 528, 76, 0, 34, .5, .52], [.64, 905, 89, 0, 528, 88.7, 0, 30, .5, .5]],
     },
@@ -80,26 +84,22 @@
   const SPECS = [
     { at: [372, 90, 14], wide: 245, tall: 105 },
     { at: [482, 62, 4], wide: 180, tall: 190 },
-    { at: [215, 6, 66], wide: -120, tall: -150 },
+    { at: [215, 6, 66], wide: -165, tall: -150 },
   ];
   const view = r => ({ eye: r.slice(1, 4), at: r.slice(4, 7), fov: r[7], ax: r[8], ay: r[9] });
 
   function shoot() {
     const path = PATH[tall ? 'tall' : 'wide'];
-    const o = { C, dpr, open: 0, dims: 1, fog: 6000, slot: null, shift: 0, roll: 0, weight: (tall ? .9 : 1) * (dpr < 1.5 ? 1.2 : 1) };
+    const o = { C, dpr, open: 0, fog: 6000, slot: null, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, weight: (tall ? .9 : 1) * (dpr < 1.5 ? 1.2 : 1) };
     let cam, k = 0, z = 0;
     if (time < INTRO) {
-      // The car comes out of the haze and brakes in front of the camera
-      const d = span(time, 0, ARRIVE), left = 2300 * (1 - d) ** 3;
-      const climb = span(time, ARRIVE - .25, INTRO);
-      cam = view(spline(path.intro, smooth(climb)));
-      cam.at[0] += left * .96;
-      o.shift = left; o.roll = -left / 36;
-      o.fog = 2300 + 3700 * climb; o.dims = span(time, ARRIVE, ARRIVE + .8);
+      // Fast at first, easing off only at the very end, so nothing pauses on the way
+      const t = time / INTRO, u = 1 - (1 - t) ** 2.1;
+      cam = view(spline(path.intro, u));
+      o.fog = 1750 + 4250 * span(u, .04, .4);
     } else {
       cam = view(spline(path.scroll, clamp(p, .05, .64)));
       o.open = smooth(span(p, .53, .65));
-      o.dims = 1 - span(p, .42, .52);
       z = smooth(span(p, .66, 1));
       if (p > .4) o.slot = [0, 1, 2].map(i => lerp(1, paper[i], span(z, .2, .6)));
       if (z > 0) {
@@ -108,6 +108,12 @@
         cam.eye[0] = SLOT.x + d;
         k = near / d;
       }
+    }
+    if (!still) {
+      // A little life in the camera, as if mounted on a chase car
+      const s = went / SPEED, calm = 1 - span(z, 0, .3);
+      cam.eye[1] += (Math.sin(s * 5.1) * .22 + Math.sin(s * 11.7) * .1) * calm;
+      cam.eye[2] += Math.sin(s * 3.3) * .35 * calm;
     }
     if (draw) {
       // The canvas is a little taller than the stage, to cover a phone's hiding address bar
@@ -144,7 +150,7 @@
   }
 
   // Any scroll, tap or key fast-forwards the opening.
-  const skip = () => { if (time < INTRO) { rate = 5; wake(); } };
+  const skip = () => { if (time < INTRO) { rate = 8; wake(); } };
   for (const e of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(e, skip, { passive: true });
   addEventListener('scroll', () => { if (scrollY > 8) skip(); wake(); }, { passive: true });
 
@@ -155,7 +161,7 @@
     const narrow = foot.clientWidth < 760, left = 1500 * (1 - footAt) ** 1.5;
     const cam = narrow ? { eye: [-330, 230, 620], at: [270, 40, 0], fov: 44, ax: .5, ay: .36 } : { eye: [-330, 170, 560], at: [270, 45, 0], fov: 34, ax: .6, ay: .42 };
     if (narrow) cam.fov = 2 * Math.atan(Math.tan(rad(26)) * .5 * foot.clientHeight / foot.clientWidth * 1.14) * 180 / Math.PI;
-    footDraw({ C, dpr: foot.width / foot.clientWidth, cam, open: 0, dims: footAt, fog: 6000, shift: left, roll: -left / 36, weight: .85 });
+    footDraw({ C, dpr: foot.width / foot.clientWidth, cam, open: 0, fog: 6000, shift: left, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, weight: .85 });
   }
   // Prepared shortly before it is needed, so scrolling into it stays smooth
   new IntersectionObserver((es, me) => {
@@ -249,6 +255,7 @@
   let raf = 0, last = 0, slow = 0, quality = 1;
   function frame(now) {
     raf = 0;
+    if (document.hidden) { last = 0; return; }
     const gap = last ? now - last : 16, dt = Math.min(.05, gap / 1000);
     // On a phone that can't keep up, trade sharpness for smoothness
     slow = gap > 25 && gap < 250 ? slow + 1 : Math.max(0, slow - .5);
@@ -267,6 +274,13 @@
         dirty = busy = true;
       }
     }
+    // Keep driving for as long as the car is in view
+    const driving = !still && draw && (footSeen || (onPrint && scrollY < travel + H));
+    if (driving) {
+      went += SPEED * dt; busy = true;
+      if (onPrint && scrollY < travel + H) dirty = true;
+      if (footSeen) footDirty = true;
+    }
     if (dirty) { shoot(); dirty = false; }
     if (footSeen && footDraw) {
       if (footAt < 1) { footAt = Math.min(1, footAt + (1.004 - footAt) * (1 - Math.exp(-dt * 2.2))); footDirty = busy = true; }
@@ -276,6 +290,8 @@
     if (busy) wake(); else last = 0;
   }
   function wake() { if (!raf) raf = requestAnimationFrame(frame); }
+
+  document.addEventListener('visibilitychange', wake);
 
   // ── LAYOUT ───────────────────────────────────────────────────
   function sizeCanvas() {

@@ -1,16 +1,16 @@
-/* Portfolio with a 3D blueprint F1 car opening. Two inks per theme, two typefaces. */
+/* Portfolio with a 3D F1 car opening. Two inks per theme, two typefaces. */
 @font-face{font-family:Anybody;src:url(assets/fonts/anybody.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%;font-display:swap;}
 @font-face{font-family:Familjen;src:url(assets/fonts/familjen.woff2) format("woff2");font-weight:400 700;font-display:swap;}
 
 [data-theme="light"]{
   color-scheme:light;
-  --sheet:#ffffff;--text:#10145e;--soft:#454a86;--rule:#d3dcf0;
-  --cold:#1b22b8;--warm:#d42a12;--mixed:#8a1fb0;
+  --sheet:#ffffff;--text:#151517;--soft:#5d5952;--rule:#e2ded6;
+  --cold:#46637c;--warm:#96650f;--mixed:#7a2f2b;
 }
 [data-theme="dark"]{
   color-scheme:dark;
-  --sheet:#0d1066;--text:#f1f4ff;--soft:#b9c4f5;--rule:#363ca6;
-  --cold:#8fb6ff;--warm:#ff7a5c;--mixed:#e59bff;
+  --sheet:#0e0e10;--text:#f3ecdf;--soft:#b3aa99;--rule:#322f2a;
+  --cold:#93b4cf;--warm:#d9a94e;--mixed:#e08e7e;
 }
 
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -30,8 +30,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;}
 .link{display:inline-block;font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:var(--warm);padding:8px 0;transition:text-underline-offset .2s,color .2s;}
 .link:hover{color:var(--warm);text-underline-offset:8px;}
 
-/* Blueprint areas keep the same navy and pale ink in both themes */
-.print nav,.front,.specs,footer{--sheet:#061c38;--text:#e8f1ff;--soft:#a9c1e2;--warm:#ff5a45;--rule:#24466f;color:var(--text);}
+/* The opening and footer are black and gold in both themes */
+.print nav,.front,.specs,footer{--sheet:#0b0b0d;--text:#f3ecdf;--soft:#b9b09e;--warm:#d9a94e;--rule:#3a362f;color:var(--text);}
 
 /* ── NAV ───────────────────────────────────── */
 nav{transition:background-color .25s,color .25s;position:sticky;top:0;z-index:10;display:flex;background:var(--sheet);border-bottom:2px solid var(--text);padding:0 var(--pad);}
@@ -49,7 +49,7 @@ nav .brand{font-family:Anybody,sans-serif;font-weight:800;font-stretch:85%;}
 main,footer{position:relative;}
 .hero{--stage:calc(100vh - 54px);}
 @supports(height:100svh){.hero{--stage:calc(100svh - 54px);}}
-.stage{position:relative;background:#06203f;}
+.stage{position:relative;background:#09090b;}
 #car{position:absolute;left:0;top:0;width:100%;height:var(--stage);display:block;}
 .front{position:relative;min-height:var(--stage);display:flex;align-items:center;padding:0 var(--pad);}
 .stage > #about{position:relative;background:var(--sheet);padding-bottom:0;}
@@ -87,8 +87,8 @@ html:not(.drive) .specs{display:none;}
 .hero-links{display:flex;gap:26px;margin-top:2px;}
 .drive .who,.drive .card-body{transition:clip-path .5s cubic-bezier(.2,.9,.25,1);}
 .drive .card-body{clip-path:inset(0);transition-delay:.16s;}
-.drive:not(.titled) .who{clip-path:polygon(0 0,0 0,-26px 100%,0 100%);}
-.drive:not(.titled) .card-body{clip-path:inset(0 100% 0 0);}
+.drive:not(.titled) .who{clip-path:polygon(-1px 0,-1px 0,-27px 100%,-1px 100%);}
+.drive:not(.titled) .card-body{clip-path:inset(0 102% 0 -2%);}
 
 /* ── SHEET ─────────────────────────────────── */
 .sheet{position:relative;z-index:1;background:var(--sheet);border-bottom:2px solid var(--text);}
@@ -121,11 +121,11 @@ h2{font:900 clamp(2rem,4vw,3.75rem)/1 Anybody,sans-serif;font-stretch:140%;margi
 .track path{stroke-linejoin:round;}
 .road,.mid,.kerb,.kerbbase{fill:none;}
 .road{stroke:var(--text);stroke-width:20;}
-[data-theme="dark"] .road{stroke:#060836;}
+[data-theme="dark"] .road{stroke:#2a2825;}
 .mid{stroke:#fff;stroke-width:1.5;stroke-dasharray:12 12;opacity:.55;}
 .kerbbase{stroke:#fff;stroke-width:30;}
 .kerb{stroke:var(--k);stroke-width:30;stroke-dasharray:8 8;}
-.mini-body{fill:#ff5a3c;}
+.mini-body{fill:#d9a94e;}
 .mini-white{fill:#fff;}
 
 .js .proj-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .55s cubic-bezier(.2,.9,.25,1);}
@@ -180,12 +180,12 @@ h2{font:900 clamp(2rem,4vw,3.75rem)/1 Anybody,sans-serif;font-stretch:140%;margi
 .records p:not(.by){color:var(--soft);max-width:42em;margin-top:4px;}
 .code{overflow-wrap:anywhere;color:var(--text);}
 
-.gh{overflow-x:auto;border:2px solid var(--text);background:#f7fafe;padding:clamp(14px,2vw,30px);}
-[data-theme="dark"] .gh{background:#f1f4ff;}
+.gh{overflow-x:auto;border:2px solid var(--text);background:#fff;padding:clamp(14px,2vw,30px);}
+[data-theme="dark"] .gh{background:#f3ecdf;}
 .gh img{width:100%;min-width:660px;height:auto;}
 
 /* ── FOOTER ────────────────────────────────── */
-footer{min-height:max(100vh - 54px,34rem);display:flex;flex-direction:column;justify-content:flex-end;gap:22px;padding:0 var(--pad) 24px;overflow:clip;background:#06203f;}
+footer{min-height:max(100vh - 54px,34rem);display:flex;flex-direction:column;justify-content:flex-end;gap:22px;padding:0 var(--pad) 24px;overflow:clip;background:#09090b;}
 #carFoot{position:absolute;inset:0;width:100%;height:100%;display:block;}
 footer > :not(canvas){position:relative;}
 .foot-mail{font:900 clamp(3.4rem,15vw,17rem)/.8 Anybody,sans-serif;font-stretch:70%;text-decoration:none;transition:font-stretch .6s cubic-bezier(.2,.9,.25,1),color .2s;}
