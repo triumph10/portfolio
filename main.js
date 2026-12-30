@@ -120,7 +120,7 @@
         el.style.opacity = show;
         el.style.visibility = show ? 'visible' : 'hidden';
         if (!show) return;
-        const s = SPECS[i], [x, y] = spot(s.at), up = s[tall ? 'tall' : 'wide'] * Math.max(Math.min(1, H / 520), Math.min(1.7, H / 846));
+        const s = SPECS[i], [x, y] = spot(s.at), up = s[tall ? 'tall' : 'wide'] * Math.max(Math.min(1, H / 640), Math.min(1.7, H / 846));
         el.style.transform = `translate(${(x * W).toFixed(1)}px,${(y * CH).toFixed(1)}px)`;
         el.style.setProperty('--len', Math.abs(up) + 'px');
       });
