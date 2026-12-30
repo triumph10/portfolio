@@ -1,22 +1,36 @@
-/* The site is drawn as a live weather chart.
-   One pressure field drives everything: the isobars behind the hero and footer
-   (WebGL2) and the H/L marks. */
+/* The opening is one camera move along a drawn F1 car (car.js).
+   The car drives in and the camera glides to the driver by itself. After that,
+   scroll takes the camera to the rear wing, opens the DRS and flies through it. */
 (() => {
   const root = document.documentElement;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const still = !root.classList.contains('drive');     // reduced motion
+  const { draw, GAP, clamp } = window.RaceCar;
+  const $ = s => document.querySelector(s);
   const cssVar = n => getComputedStyle(root).getPropertyValue(n).trim();
+  const span = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
+  const smooth = t => t * t * t * (t * (t * 6 - 15) + 10);
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  const hero = $('.hero'), stage = $('.stage'), front = $('.front'), card = $('.card'), about = $('#about');
+  const canvas = $('#car'), ctx = canvas.getContext('2d');
+  const foot = $('#carFoot'), fctx = foot.getContext('2d');
+  let dirty = true, footDirty = true;
 
   // ── THEME ────────────────────────────────────────────────────
-  const toggle = document.getElementById('themeToggle');
+  const toggle = $('#themeToggle');
+  let C = {};
   function paintTheme() {
     const dark = root.dataset.theme === 'dark';
     toggle.textContent = dark ? 'Day' : 'Night';
     toggle.setAttribute('aria-label', dark ? 'Switch to day theme' : 'Switch to night theme');
-    document.querySelector('meta[name="theme-color"]').content = cssVar('--ground');
-    document.getElementById('ghchart').src =
-      `https://ghchart.rshah.org/${dark ? 'ff7a5c' : '1b22b8'}/triumph10`;
-    readColors();
+    $('meta[name="theme-color"]').content = cssVar('--sheet');
+    $('#ghchart').src = `https://ghchart.rshah.org/${dark ? 'ff7a5c' : '1b22b8'}/triumph10`;
+    C = {
+      ink: cssVar('--text'), paper: cssVar('--sheet'), rule: cssVar('--rule'), grid: cssVar('--grid'),
+      blue: cssVar('--car'), red: cssVar('--warm'), tyre: cssVar('--tyre'), suit: cssVar('--suit'),
+      white: '#ffffff', glint: '#dfe6ff',
+    };
+    dirty = footDirty = true;
   }
   toggle.addEventListener('click', () => {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -25,222 +39,160 @@
     wake();
   });
 
-  // ── PRESSURE FIELD ───────────────────────────────────────────
-  // Positions are fractions of the viewport. s = strength in hPa, r = radius.
-  const BASE = 1008;
-  const wide = [
-    { x: .74, y: .24, s: -27, r: .27 },
-    { x: .20, y: .20, s: 17, r: .25 },
-    { x: .47, y: .66, s: 13, r: .22 },
-    { x: .97, y: .86, s: -19, r: .27 },
-  ];
-  const tall = [
-    { x: .70, y: .21, s: -27, r: .24 },
-    { x: .12, y: .34, s: 16, r: .22 },
-    { x: .60, y: .56, s: 13, r: .19 },
-    { x: .02, y: .92, s: -19, r: .26 },
-  ];
-  let W = innerWidth, H = innerHeight, unit = Math.sqrt(W * H);
-  let anchors = W > H ? wide : tall;
-  const pointer = { x: W * .5, y: H * .5, tx: W * .5, ty: H * .5, s: 0, ts: 0 };
-  const storms = [];               // dropped by click or tap, fade out over 9 s
-  const cells = new Float32Array(8 * 4);   // x, y, strength, radius (px)
+  // ── GA4 SECTION VIEWS ────────────────────────────────────────
+  const reported = new Set();
+  const report = id => {
+    if (reported.has(id)) return;
+    reported.add(id);
+    if (typeof gtag === 'function') gtag('event', 'section_view', { section_id: id });
+  };
+  const sectionWatch = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && report(e.target.id)), { rootMargin: '-40% 0px -40% 0px' });
+  // While animated, About lives inside the opening, so the camera reports it instead.
+  document.querySelectorAll('section[id]').forEach(el => { if (still || el !== about) sectionWatch.observe(el); });
 
-  function updateCells(t) {
-    cells.fill(0);
-    anchors.forEach((a, i) => {
-      const x = (a.x + Math.sin(t * .11 + i * 2.1) * .035) * W;
-      const y = (a.y + Math.cos(t * .09 + i * 1.7) * .03) * H;
-      cells.set([x, y, a.s + Math.sin(t * .2 + i) * 2.5, a.r * unit], i * 4);
-    });
-    pointer.x += (pointer.tx - pointer.x) * .09;
-    pointer.y += (pointer.ty - pointer.y) * .09;
-    pointer.s += (pointer.ts - pointer.s) * .05;
-    cells.set([pointer.x, pointer.y, pointer.s, .13 * unit], 16);
-    for (let i = storms.length - 1; i >= 0; i--) {
-      const age = t - storms[i].t;
-      if (age > 9) { storms.splice(i, 1); continue; }
-      const k = Math.min(1, age / .7) * (1 - Math.max(0, (age - 2) / 7)) ** 2;
-      cells.set([storms[i].x, storms[i].y, -30 * k, (.07 + age * .012) * unit], 20 + i * 4);
-    }
-  }
-  function pressureAt(x, y) {
-    let p = BASE;
-    for (let i = 0; i < 32; i += 4) {
-      const r = cells[i + 3];
-      if (!r) continue;
-      const dx = x - cells[i], dy = y - cells[i + 1];
-      p += cells[i + 2] * Math.exp(-(dx * dx + dy * dy) / (2 * r * r));
-    }
-    return p;
-  }
+  // ── CAMERA ───────────────────────────────────────────────────
+  const INTRO = 3.2;                     // seconds until the camera reaches the driver
+  let W, H, CH, travel = 1, dpr = 1, views;
+  let time = still || scrollY > 40 || location.hash.length > 1 ? INTRO : 0, rate = 1, started = false;
+  let p = 0;                             // smoothed scroll progress through the opening
 
-  // ── WEBGL ISOBARS ────────────────────────────────────────────
-  const canvas = document.getElementById('chart');
-  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' });
-  const FRAG = `#version 300 es
-  precision highp float;
-  uniform vec2 size; uniform float dpr, time, unit;
-  uniform vec4 cells[8];
-  uniform vec3 ground, low, high, ink;
-  out vec4 color;
-  float hash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-  float noise(vec2 p){
-    vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.);
-    return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
-  }
-  void main(){
-    vec2 p = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / dpr;
-    vec2 q = p / unit;
-    vec2 warp = vec2(noise(q*3.1 + time*.03), noise(q*3.1 + 9.7 - time*.025)) - .5;
-    vec2 pw = p + warp * unit * .11;
-    float P = ${BASE}.0 + (noise(q*2.3 + 3.0 + time*.02) - .5) * 7.0;
-    for (int i = 0; i < 8; i++) {
-      if (cells[i].w <= 0.) continue;
-      vec2 d = pw - cells[i].xy;
-      P += cells[i].z * exp(-dot(d,d) / (2.*cells[i].w*cells[i].w));
-    }
-    float f = P / 2.0;                       // one isobar every 2 hPa
-    float g = max(length(vec2(dFdx(f), dFdy(f))), 1e-5);
-    float dist = abs(fract(f - .5) - .5) / g; // device px to the nearest isobar
-    float major = 1. - step(.5, mod(floor(f + .5), 5.));
-    float w = mix(.55, 1.5, major) * dpr;
-    float line = 1. - smoothstep(w - .6, w + .6, dist);
-    float band = floor(f) * 2.0 + 1.0;        // flat tint between isobars
-    vec3 c = mix(ground, low, smoothstep(${BASE}., ${BASE - 34}., band));
-    c = mix(c, high, smoothstep(${BASE}., ${BASE + 18}., band));
-    color = vec4(mix(c, ink, line * mix(.55, .95, major)), 1.);
-  }`;
-  let U = null, colors = null, quality = 1;
-  function setupGL() {
-    if (!gl) return;
-    const prog = gl.createProgram();
-    for (const [type, src] of [
-      [gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}'],
-      [gl.FRAGMENT_SHADER, FRAG]]) {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(s)); return; }
-      gl.attachShader(prog, s);
-    }
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
-    gl.useProgram(prog);
-    gl.bindVertexArray(gl.createVertexArray());
-    U = {};
-    for (const n of ['size', 'dpr', 'time', 'unit', 'cells', 'ground', 'low', 'high', 'ink'])
-      U[n] = gl.getUniformLocation(prog, n);
-  }
-  function readColors() {
-    const rgb = n => {
-      const v = parseInt(cssVar(n).slice(1), 16);
-      return [(v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255];
+  // A view puts world point (fx, fy) at (ax, ay) of the stage, at S px per cm.
+  function setViews() {
+    views = W < H * .9 ? {
+      wing: { fx: 46, fy: -34, ax: .5, ay: .5, S: W / 122 },
+      driver: { fx: 262, fy: -66, ax: .5, ay: .3, S: Math.min(W / 122, H / 205) },
+      rear: { fx: 519, fy: -92, ax: .5, ay: .5, S: Math.min(W / 108, H / 180) },
+    } : {
+      wing: { fx: 58, fy: -34, ax: .5, ay: .52, S: Math.min(W / 200, H / 100) },
+      driver: { fx: 262, fy: -66, ax: .66, ay: .4, S: Math.min(W / 235, H / 135) },
+      rear: { fx: 516, fy: -100, ax: .5, ay: .52, S: Math.min(W / 200, H / 158) },
     };
-    colors = { ground: rgb('--ground'), low: rgb('--low'), high: rgb('--high'), ink: rgb('--line') };
   }
-  function drawChart(t) {
-    if (!U) return;
-    const dpr = canvas.width / canvas.clientWidth;
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(U.size, canvas.width, canvas.height);
-    gl.uniform1f(U.dpr, dpr);
-    gl.uniform1f(U.time, t);
-    gl.uniform1f(U.unit, unit);
-    gl.uniform4fv(U.cells, cells);
-    for (const k in colors) gl.uniform3fv(U[k], colors[k]);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  function between(a, b, t) {
+    const o = { S: a.S * (b.S / a.S) ** t };
+    for (const k of ['fx', 'fy', 'ax', 'ay']) o[k] = lerp(a[k], b[k], t);
+    return o;
   }
-
-  // ── H / L MARKS ──────────────────────────────────────────────
-  const marks = anchors.concat({ s: -1 }).map(a => {
-    const el = document.createElement('div');
-    el.className = 'mark ' + (a.s < 0 ? 'mark-l' : 'mark-h');
-    el.innerHTML = `<b>${a.s < 0 ? 'L' : 'H'}</b><i></i>`;
-    document.getElementById('marks').append(el);
-    return el;
-  });
-  const hero = document.querySelector('.hero'), statement = document.querySelector('.statement');
-  let words = { top: 0, bottom: 0, right: 0 };   // where the statement sits on the page
-  function drawMarks() {
-    const top = words.top - scrollY - 50, bottom = words.bottom - scrollY + 50;
-    marks.forEach((el, i) => {
-      const x = cells[i * 4], y = cells[i * 4 + 1];
-      el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
-      const v = String(Math.round(pressureAt(x, y)));
-      if (el.lastChild.textContent !== v) el.lastChild.textContent = v;
-      // Hide marks that would sit behind the statement or run off the edge.
-      const hidden = (y > top && y < bottom && x < words.right + 40) || x < 24 || x > W - 24;
-      el.style.opacity = hidden ? 0 : i === 4 ? clamp(-pointer.s / 14, 0, 1) : 1;
-    });
-  }
-
-  // ── WEATHER FRONTS UNDER EACH PROJECT ────────────────────────
-  // Triangles = cold front (cloud), half-circles = warm front (AI), both = both.
-  // They draw in on scroll and sag away from the pointer.
-  const NS = 'http://www.w3.org/2000/svg', FH = 72, STEP = 8;
-  const fronts = [...document.querySelectorAll('.front')].map((el, i) => {
-    const svg = document.createElementNS(NS, 'svg');
-    const line = document.createElementNS(NS, 'path'), sym = document.createElementNS(NS, 'path');
-    line.setAttribute('class', 'front-line'); sym.setAttribute('class', 'front-sym');
-    svg.append(line, sym); el.append(svg);
-    return { el, line, sym, kind: el.dataset.kind, seed: i * 1.9, w: 0, seen: false, reveal: 0, bend: 0, bendTo: 0, px: 0, dirty: true };
-  });
-  function drawFront(f) {
-    const y = x => {
-      const d = (x - f.px) / 110;
-      return FH * .64 + Math.sin(x / 210 + f.seed) * 9 + Math.sin(x / 83 + f.seed * 2) * 3 + f.bend * Math.exp(-d * d);
-    };
-    const end = f.w * f.reveal;
-    let d = `M0 ${y(0).toFixed(1)}`, s = '';
-    for (let x = STEP; x <= end; x += STEP) d += `L${x} ${y(x).toFixed(1)}`;
-    d += `L${end.toFixed(1)} ${y(end).toFixed(1)}`;
-    const gap = f.w < 700 ? 46 : 68, r = f.w < 700 ? 8 : 11;
-    for (let x = gap / 2, k = 0; x + r <= end; x += gap, k++) {
-      const x1 = x - r, x2 = x + r, y1 = y(x1), y2 = y(x2);
-      const tri = f.kind === 'cold' || (f.kind === 'mixed' && k % 2 === 0);
-      if (tri) {
-        const a = Math.atan2(y2 - y1, x2 - x1), h = r * 1.6;
-        s += `M${x1.toFixed(1)} ${y1.toFixed(1)}L${(x + Math.sin(a) * h).toFixed(1)} ${((y1 + y2) / 2 - Math.cos(a) * h).toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}Z`;
-      } else {
-        const rr = Math.hypot(x2 - x1, y2 - y1) / 2;
-        s += `M${x1.toFixed(1)} ${y1.toFixed(1)}A${rr.toFixed(1)} ${rr.toFixed(1)} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}Z`;
+  function shoot() {
+    const o = { dpr, w: W, h: CH, floor: H };
+    let v, k = 0;
+    if (time < INTRO) {
+      const d = span(time, 0, 1.5);
+      o.shift = 430 * (1 - d) ** 3;
+      o.speed = (1 - d) ** 2;
+      o.roll = -o.shift / 36;
+      o.pitch = .012 * Math.sin(span(time, .35, 2.2) * Math.PI) ** 2;   // nose dips under braking
+      v = between(views.wing, views.driver, smooth(span(time, 1.5, INTRO)));
+    } else {
+      v = between(views.driver, views.rear, smooth(span(p, .05, .42)));
+      o.plate = 1 - span(p, .6, .72);
+      o.flow = span(p, .3, .42) * (1 - span(p, .62, .74));
+      o.open = smooth(span(p, .43, .58));
+      o.wind = p * 900;
+      const z = smooth(span(p, .6, 1));
+      if (z > 0) {
+        // Fly into the open slot until it is larger than the screen. About is
+        // sized to sit inside the slot, so it grows with it.
+        const a = views.rear, full = H / 5;
+        const S = a.S * (full / a.S) ** z;
+        const gx = lerp(a.ax * W + (GAP.x - a.fx) * a.S, W / 2, z);
+        const gy = lerp(a.ay * H + (GAP.y - a.fy) * a.S, H / 2, z);
+        k = S / full;
+        about.style.transform = z < 1 ? `translate(${(gx - W / 2).toFixed(2)}px,${(gy - H / 2).toFixed(2)}px) scale(${k.toFixed(4)})` : '';
+        o.fade = span(z, .84, 1);
+        v = { fx: GAP.x, fy: GAP.y, ax: gx / W, ay: gy / H, S };
       }
     }
-    f.line.setAttribute('d', d); f.sym.setAttribute('d', s);
+    if (!still) {
+      about.style.opacity = span(k, .05, .16);
+      about.style.visibility = k > .05 ? 'visible' : 'hidden';
+      if (k > .9) report('about');
+      const out = smooth(span(p, .02, .14)), gone = out > .98;
+      card.style.transform = out ? `translateX(${(-out * 70).toFixed(1)}px)` : '';
+      card.style.opacity = 1 - out;
+      card.style.visibility = gone ? 'hidden' : '';
+      card.inert = gone || time < INTRO - .5;
+    }
+    o.S = v.S; o.x = v.ax * W - v.fx * v.S; o.y = v.ay * H - v.fy * v.S;
+    draw(ctx, C, o);
   }
-  function stepFronts() {
+
+  // Any scroll, tap or key fast-forwards the opening.
+  const skip = () => { if (time < INTRO) { rate = 5; wake(); } };
+  for (const e of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(e, skip, { passive: true });
+  addEventListener('scroll', () => { if (scrollY > 8) skip(); wake(); }, { passive: true });
+
+  // ── THE CAR IN THE FOOTER ────────────────────────────────────
+  let footSeen = false, footAt = still ? 1 : 0;
+  function drawFoot() {
+    const w = foot.clientWidth, h = foot.clientHeight, S = w * .94 / 560, left = 640 * (1 - footAt);
+    draw(fctx, C, { dpr: foot.width / w, w, h, S, x: w * .03 + 5 * S, y: h - 4, bare: true, shift: left, roll: -left / 36 });
+  }
+  new IntersectionObserver(es => { footSeen = es[0].isIntersecting; wake(); }, { rootMargin: '0px 0px -10% 0px' }).observe(foot);
+
+  // ── TRACK UNDER EACH PROJECT ─────────────────────────────────
+  // A strip of circuit with kerbs on the bends. A small car drives along it
+  // when it scrolls into view, then follows the mouse.
+  const NS = 'http://www.w3.org/2000/svg', TH = 72, STEP = 6;
+  const make = (parent, tag, cls) => {
+    const e = document.createElementNS(NS, tag);
+    if (cls) e.setAttribute('class', cls);
+    return parent.appendChild(e);
+  };
+  const tracks = [...document.querySelectorAll('.track')].map((el, i) => {
+    const svg = make(el, 'svg');
+    const t = { el, svg, seed: i * 2.3, seen: false, at: 0, to: 0, w: 0, back: false };
+    for (const k of ['kerbBase', 'kerb', 'road', 'mid']) t[k] = make(svg, 'path', k.toLowerCase());
+    t.car = make(svg, 'g');
+    t.car.innerHTML = '<path class="mini-white" d="M-11 -7.5h7v3h-7zM-11 4.5h7v3h-7zM5 -7h6v3h-6zM5 4h6v3h-6zM14 -6.5h3v13h-3zM-16 -5.5h4v11h-4z"/><path class="mini-body" d="M17 -1.2L6 -2.4L1 -4L-9 -3L-12 -2V2L-9 3L1 4L6 2.4L17 1.2Z"/>';
+    return t;
+  });
+  const trackY = (t, x) => TH / 2 + (Math.sin(x / 74 + t.seed) * 11 + Math.sin(x / 151 + t.seed * 2) * 9) * Math.min(1, x / 60, (t.w - x) / 60);
+  function placeCar(t) {
+    const x = clamp(t.at, 20, t.w - 20), a = Math.atan2(trackY(t, x + 5) - trackY(t, x - 5), 10) * 57.3;
+    t.car.setAttribute('transform', `translate(${x.toFixed(1)} ${trackY(t, x).toFixed(1)}) rotate(${(a + (t.back ? 180 : 0)).toFixed(1)})`);
+  }
+  function buildTrack(t) {
+    t.w = t.el.clientWidth;
+    t.svg.setAttribute('viewBox', `0 0 ${t.w} ${TH}`);
+    let d = '', k = '', on = false;
+    for (let x = 0; x <= t.w; x += STEP) {
+      const y = trackY(t, x), pt = `${x} ${y.toFixed(1)}`;
+      const bend = Math.abs(trackY(t, x - 12) - 2 * y + trackY(t, x + 12));
+      const kerb = bend > .2 && x > 40 && x < t.w - 40;
+      d += (x ? 'L' : 'M') + pt;
+      if (kerb) k += (on ? 'L' : 'M') + pt;
+      on = kerb;
+    }
+    d += `L${t.w} ${TH / 2}`;
+    t.road.setAttribute('d', d); t.mid.setAttribute('d', d);
+    t.kerb.setAttribute('d', k); t.kerbBase.setAttribute('d', k);
+    if (still || t.seen) t.to = t.w - 26;
+    if (still) t.at = t.to;
+    placeCar(t);
+  }
+  function stepTracks(dt) {
     let busy = false;
-    for (const f of fronts) {
-      if (!f.seen) continue;
-      if (f.reveal < 1) { f.reveal = reduced.matches ? 1 : Math.min(1, f.reveal + (1.012 - f.reveal) * .055); f.dirty = true; }
-      const db = f.bendTo - f.bend;
-      if (Math.abs(db) > .05) { f.bend += db * .16; f.dirty = true; }
-      if (f.dirty) { drawFront(f); f.dirty = false; busy = true; }
+    for (const t of tracks) {
+      const d = t.to - t.at;
+      if (!t.seen || Math.abs(d) < .5) continue;
+      if (Math.abs(d) > 3) t.back = d < 0;
+      t.at += d * (1 - Math.exp(-dt * 3.2));
+      placeCar(t); busy = true;
     }
     return busy;
   }
-  document.querySelectorAll('.proj').forEach((proj, i) => {
-    const f = fronts[i];
-    proj.addEventListener('pointermove', e => {
-      if (e.pointerType !== 'mouse' || reduced.matches) return;
-      const b = f.el.getBoundingClientRect();
-      const dy = b.top + FH * .64 - e.clientY;
-      f.px = e.clientX - b.left; f.dirty = true;
-      f.bendTo = Math.abs(dy) > 130 ? 0 : Math.sign(dy || 1) * 20 * (1 - Math.abs(dy) / 130);
-      wake();
-    });
-    proj.addEventListener('pointerleave', () => { f.bendTo = 0; wake(); });
-  });
-  const frontWatch = new IntersectionObserver(es => es.forEach(e => {
+  const trackWatch = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return;
-    fronts.find(f => f.el === e.target).seen = true;
-    frontWatch.unobserve(e.target); wake();
+    const t = tracks.find(t => t.el === e.target);
+    t.seen = true; t.to = t.w - 26;
+    trackWatch.unobserve(t.el); wake();
   }), { rootMargin: '0px 0px -8% 0px' });
-  fronts.forEach(f => frontWatch.observe(f.el));
+  tracks.forEach(t => trackWatch.observe(t.el));
 
   // ── PROJECT PANELS ───────────────────────────────────────────
   document.querySelectorAll('.proj').forEach((proj, i) => {
-    const btn = proj.querySelector('.proj-head'), body = proj.querySelector('.proj-body');
+    const btn = proj.querySelector('.proj-head'), body = proj.querySelector('.proj-body'), t = tracks[i];
     const set = open => {
       proj.classList.toggle('open', open);
       btn.setAttribute('aria-expanded', open);
@@ -248,77 +200,53 @@
     };
     set(i === 0);           // the strongest project starts open
     btn.addEventListener('click', () => set(!proj.classList.contains('open')));
+    proj.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse' || still) return;
+      t.to = clamp(e.clientX - t.el.getBoundingClientRect().left, 20, t.w - 20);
+      wake();
+    });
   });
 
-  // ── MAIN LOOP: runs only while something on screen is moving ──
-  const footer = document.querySelector('footer');
-  const visible = new Set();
-  let raf = 0, last = 0, slow = 0, clock = 20;
+  // ── MAIN LOOP: runs only while something is moving ───────────
+  let raf = 0, last = 0;
   function frame(now) {
     raf = 0;
-    const dt = Math.min(.05, (now - last) / 1000 || .016);
-    const sky = visible.size > 0 && !document.hidden;
-    // On a device that can't keep up, trade resolution for smoothness.
-    if (sky && last && now - last < 200) {
-      slow = now - last > 26 ? slow + 1 : Math.max(0, slow - 1);
-      if (slow > 40 && quality > .5) { quality -= .25; slow = 0; sizeCanvas(); }
-    }
+    const dt = last ? Math.min(.05, (now - last) / 1000) : .016;
     last = now;
-    if (!reduced.matches) clock += dt;
-    if (sky) {
-      updateCells(clock);
-      drawChart(clock);
-      drawMarks();
+    let busy = false;
+    if (started && time < INTRO) {
+      time = Math.min(INTRO, time + dt * rate);
+      dirty = busy = true;
     }
-    const busy = stepFronts();
-    if ((sky && !reduced.matches) || busy) wake();
-    else last = 0;
+    if (time > INTRO - .5) root.classList.add('titled');
+    if (!still && time >= INTRO) {
+      const to = clamp(scrollY / travel, 0, 1), d = to - p;
+      if (d) {
+        p = Math.abs(d) < .0004 ? to : p + d * (1 - Math.exp(-dt * 11));
+        dirty = busy = true;
+      }
+    }
+    if (dirty) { shoot(); dirty = false; }
+    if (footSeen) {
+      if (footAt < 1) { footAt = Math.min(1, footAt + (1.004 - footAt) * (1 - Math.exp(-dt * 2.6))); footDirty = busy = true; }
+      if (footDirty) { drawFoot(); footDirty = false; }
+    }
+    if (stepTracks(dt)) busy = true;
+    if (busy) wake(); else last = 0;
   }
   function wake() { if (!raf) raf = requestAnimationFrame(frame); }
 
-  new IntersectionObserver(es => {
-    es.forEach(e => e.isIntersecting ? visible.add(e.target) : visible.delete(e.target));
-    wake();
-  }).observe(hero);
-  const footerWatch = new IntersectionObserver(es => {
-    es.forEach(e => e.isIntersecting ? visible.add(e.target) : visible.delete(e.target));
-    wake();
-  });
-  footerWatch.observe(footer);
-  document.addEventListener('visibilitychange', wake);
-  addEventListener('scroll', () => { if (reduced.matches) wake(); }, { passive: true });
-
-  // ── INPUT ────────────────────────────────────────────────────
-  addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse') return;
-    if (pointer.ts === 0 && pointer.s > -1) { pointer.x = e.clientX; pointer.y = e.clientY; }
-    pointer.tx = e.clientX; pointer.ty = e.clientY; pointer.ts = -21;
-  }, { passive: true });
-  root.addEventListener('pointerleave', () => { pointer.ts = 0; });
-  addEventListener('click', e => {
-    if (!e.target.closest('.hero, footer') || e.target.closest('a, button') || !e.clientX) return;
-    if (storms.length > 2) storms.shift();
-    storms.push({ x: e.clientX, y: e.clientY, t: clock });
-    wake();
-  });
-
   // ── LAYOUT ───────────────────────────────────────────────────
-  function sizeCanvas() {
-    // Full device resolution up to 2x, capped near 4K so big screens stay smooth.
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    const dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(8.3e6 / (w * h))) * quality;
-    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-  }
   function layout() {
-    W = canvas.clientWidth; H = canvas.clientHeight; unit = Math.sqrt(W * H);
-    anchors = W > H ? wide : tall;
-    sizeCanvas();
-    const b = statement.getBoundingClientRect();
-    words = { top: b.top + scrollY, bottom: b.bottom + scrollY, right: b.right };
-    for (const f of fronts) {
-      f.w = f.el.clientWidth; f.dirty = true;
-      f.el.firstChild.setAttribute('viewBox', `0 0 ${f.w} ${FH}`);
-    }
+    W = stage.clientWidth; H = front.offsetHeight; CH = canvas.clientHeight;
+    travel = Math.max(1, hero.offsetHeight - H);
+    dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(8.3e6 / (W * CH)));
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(CH * dpr);
+    const fd = Math.min(devicePixelRatio || 1, 2);
+    foot.width = Math.round(foot.clientWidth * fd); foot.height = Math.round(foot.clientHeight * fd);
+    setViews();
+    tracks.forEach(buildTrack);
+    dirty = footDirty = true;
     wake();
   }
   let resizeTimer, lastW = innerWidth, lastH = innerHeight;
@@ -329,19 +257,10 @@
     clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 80);
   });
 
-  setupGL();
   paintTheme();
   layout();
-  document.fonts.load('900 100px Anybody').then(layout, () => {});
-
-  // ── GA4 SECTION VIEW TRACKING ────────────────────────────────
-  if (typeof gtag === 'function') {
-    const seen = new Set();
-    const track = new IntersectionObserver(es => es.forEach(e => {
-      if (!e.isIntersecting || seen.has(e.target.id)) return;
-      seen.add(e.target.id);
-      gtag('event', 'section_view', { section_id: e.target.id });
-    }), { rootMargin: '-40% 0px -40% 0px' });
-    document.querySelectorAll('section[id]').forEach(el => track.observe(el));
-  }
+  // Start once the lettering is ready, but never wait long for it.
+  const go = () => { started = true; layout(); };
+  Promise.all([document.fonts.load('italic 900 100px Anybody'), document.fonts.load('600 16px Familjen')]).then(go, go);
+  setTimeout(() => { if (!started) go(); }, 1500);
 })();

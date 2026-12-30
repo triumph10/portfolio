@@ -37,18 +37,13 @@
     var t; try { t = localStorage.getItem('chart-theme'); } catch (e) {}
     document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
     document.documentElement.classList.add('js');
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('drive');
   })();
 </script>
 </head>
 
 <body>
 <a class="skip" href="#projects">Skip to projects</a>
-
-<!-- Live pressure chart, drawn in main.js. Shows through the hero and the footer. -->
-<div class="sky" aria-hidden="true">
-  <canvas id="chart"></canvas>
-  <div id="marks"></div>
-</div>
 
 <nav aria-label="Main">
   <a class="brand" href="#top">Siddesh<span>&nbsp;Patil</span></a>
@@ -59,31 +54,39 @@
 </nav>
 
 <main>
-<header class="hero" id="top">
-  <p class="statement">I build AI systems and deploy them on AWS.</p>
-  <div class="hero-info">
-    <div class="who"><h1>Siddesh Patil</h1><p>Cloud &amp; AI Engineer</p></div>
-    <p class="bio">AWS Certified Cloud Practitioner</p>
-    <p class="hero-links"><a class="link" href="mailto:siddeshpatil020@gmail.com">Email</a><a class="link" href="https://linkedin.com/in/siddesh-patil-165265258/" target="_blank" rel="noopener">LinkedIn</a><a class="link" href="https://github.com/triumph10" target="_blank" rel="noopener">GitHub</a></p>
-  </div>
-</header>
-
-<div class="sheet">
-<section id="about">
+<!-- The F1 opening: car.js draws the car, main.js moves the camera along it. -->
+<div class="hero" id="top">
+  <div class="stage">
+    <canvas id="car" aria-hidden="true"></canvas>
+    <header class="front">
+      <div class="card">
+        <div class="who"><span class="num" aria-hidden="true">10</span><div><h1>Siddesh Patil</h1><p>Cloud &amp; AI Engineer</p></div></div>
+        <div class="card-body">
+          <p class="statement">I build AI systems and deploy them on AWS.</p>
+          <p class="cert">AWS Certified Cloud Practitioner</p>
+          <p class="hero-links"><a class="link" href="mailto:siddeshpatil020@gmail.com">Email</a><a class="link" href="https://linkedin.com/in/siddesh-patil-165265258/" target="_blank" rel="noopener">LinkedIn</a><a class="link" href="https://github.com/triumph10" target="_blank" rel="noopener">GitHub</a></p>
+        </div>
+      </div>
+    </header>
+    <section id="about">
   <h2>About</h2>
   <div class="about">
-    <img src="assets/avatar.webp" alt="Illustrated portrait of Siddesh Patil" width="640" height="640" loading="lazy">
+    <img src="assets/avatar.webp" alt="Illustrated portrait of Siddesh Patil" width="640" height="640" decoding="async">
     <p>I'm a 2026 Computer Science (Data Science) graduate with Honours in AI/ML. I build Python APIs, data pipelines and AI applications, then deploy them to AWS with Docker, Terraform and GitHub Actions. I also co-authored an IEEE paper on solar-powered smart irrigation.</p>
   </div>
 </section>
+  </div>
+</div>
+
+<div class="sheet">
 
 <section id="projects">
   <div class="sec-head">
     <h2>Projects</h2>
-    <ul class="legend" aria-label="What the lines mean">
-      <li class="k-cold"><svg viewBox="0 0 34 16" aria-hidden="true"><path d="M0 14H34M9 14L17 2L25 14Z"/></svg>Cloud</li>
-      <li class="k-warm"><svg viewBox="0 0 34 16" aria-hidden="true"><path d="M0 14H34M9 14A8 8 0 0 1 25 14Z"/></svg>AI and ML</li>
-      <li class="k-mixed"><svg viewBox="0 0 34 16" aria-hidden="true"><path d="M0 14H34M2 14L9 3L16 14ZM18 14A7 7 0 0 1 32 14Z"/></svg>Both</li>
+    <ul class="legend" aria-label="What the kerb colours mean">
+      <li class="k-cold"><i></i>Cloud</li>
+      <li class="k-warm"><i></i>AI and ML</li>
+      <li class="k-mixed"><i></i>Both</li>
     </ul>
   </div>
   
@@ -92,7 +95,7 @@
         <span class="proj-name">VeriDoc</span>
         <span class="proj-sub">RAG over PDFs, deployed to AWS with Terraform and CI/CD</span>
       </button></h3>
-      <div class="front" data-kind="mixed" aria-hidden="true"></div>
+      <div class="track" data-kind="mixed" aria-hidden="true"></div>
       <div class="proj-body" id="b-veridoc"><div class="proj-clip"><div class="proj-grid">
         <div class="proj-main">
           <p class="meta">2026</p>
@@ -114,7 +117,7 @@
         <span class="proj-name">MyCore Research Agent</span>
         <span class="proj-sub">AI research agent, set up for AWS ECS Fargate</span>
       </button></h3>
-      <div class="front" data-kind="mixed" aria-hidden="true"></div>
+      <div class="track" data-kind="mixed" aria-hidden="true"></div>
       <div class="proj-body" id="b-mycore"><div class="proj-clip"><div class="proj-grid">
         <div class="proj-main">
           <p class="meta">2026, agentic workflow</p>
@@ -133,7 +136,7 @@
         <span class="proj-name">AWS Cloud Miniprojects</span>
         <span class="proj-sub">S3, CloudFront, EC2, Lightsail and Lambda</span>
       </button></h3>
-      <div class="front" data-kind="cold" aria-hidden="true"></div>
+      <div class="track" data-kind="cold" aria-hidden="true"></div>
       <div class="proj-body" id="b-aws"><div class="proj-clip"><div class="proj-grid">
         <div class="proj-main">
           <p class="meta">2026</p>
@@ -152,7 +155,7 @@
         <span class="proj-name">SoilStream</span>
         <span class="proj-sub">Solar-powered AIoT for precision agriculture</span>
       </button></h3>
-      <div class="front" data-kind="warm" aria-hidden="true"></div>
+      <div class="track" data-kind="warm" aria-hidden="true"></div>
       <div class="proj-body" id="b-soilstream"><div class="proj-clip"><div class="proj-grid">
         <div class="proj-main">
           <p class="meta">Team project, IEEE CONIT 2026, patent application 202621042187</p>
@@ -171,7 +174,7 @@
         <span class="proj-name">Sidekik</span>
         <span class="proj-sub">BERT + FAISS semantic matching for freelancers</span>
       </button></h3>
-      <div class="front" data-kind="warm" aria-hidden="true"></div>
+      <div class="track" data-kind="warm" aria-hidden="true"></div>
       <div class="proj-body" id="b-sidekik"><div class="proj-clip"><div class="proj-grid">
         <div class="proj-main">
           <p class="meta">January to April 2025</p>
@@ -190,7 +193,7 @@
         <span class="proj-name">NeuroAI</span>
         <span class="proj-sub">BiLSTM emotion prediction with a Gemini chat layer</span>
       </button></h3>
-      <div class="front" data-kind="warm" aria-hidden="true"></div>
+      <div class="track" data-kind="warm" aria-hidden="true"></div>
       <div class="proj-body" id="b-neuroai"><div class="proj-clip"><div class="proj-grid">
         <div class="proj-main">
           <p class="meta">July to October 2024</p>
@@ -209,7 +212,7 @@
         <span class="proj-name">LegitX</span>
         <span class="proj-sub">Quizzes you on your own code</span>
       </button></h3>
-      <div class="front" data-kind="warm" aria-hidden="true"></div>
+      <div class="track" data-kind="warm" aria-hidden="true"></div>
       <div class="proj-body" id="b-legitx"><div class="proj-clip"><div class="proj-grid">
         <div class="proj-main">
           <p class="meta">2026</p>
@@ -285,6 +288,7 @@
 </main>
 
 <footer>
+  <canvas id="carFoot" aria-hidden="true"></canvas>
   <p class="foot-big"><a class="foot-mail" href="mailto:siddeshpatil020@gmail.com">Email me</a></p>
   <div class="foot-row">
     <p><a class="link" href="Siddesh_Patil_Resume.pdf" target="_blank" rel="noopener">Resume</a><a class="link" href="https://github.com/triumph10" target="_blank" rel="noopener">GitHub</a><a class="link" href="https://linkedin.com/in/siddesh-patil-165265258/" target="_blank" rel="noopener">LinkedIn</a><a class="link" href="#skills">Skills</a></p>
@@ -292,7 +296,8 @@
   </div>
 </footer>
 
-<script src="main.js"></script>
+<script src="car.js"></script>
+<script src="main.js" onerror="document.documentElement.classList.remove('drive')"></script>
 
 <!-- 🐾 neko — a little cat that chases your cursor around the page.
      Adapted from oneko.js by adryd325 (MIT licensed): https://github.com/adryd325/oneko.js
