@@ -1,17 +1,14 @@
-/* Portfolio with a blueprint F1 car opening. Two inks per theme, two typefaces.
-   main.js reads some of these colours for the canvas. */
+/* Portfolio with a 3D blueprint F1 car opening. Two inks per theme, two typefaces. */
 @font-face{font-family:Anybody;src:url(assets/fonts/anybody.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%;font-display:swap;}
 @font-face{font-family:Familjen;src:url(assets/fonts/familjen.woff2) format("woff2");font-weight:400 700;font-display:swap;}
 
 [data-theme="light"]{
   color-scheme:light;
-  --grid:#eef2fc;--car:#1b22b8;--tyre:#10145e;--suit:#d5dffb;
   --sheet:#ffffff;--text:#10145e;--soft:#454a86;--rule:#d3dcf0;
   --cold:#1b22b8;--warm:#d42a12;--mixed:#8a1fb0;
 }
 [data-theme="dark"]{
   color-scheme:dark;
-  --grid:#151a78;--car:#3a4be0;--tyre:#060836;--suit:#4a59c9;
   --sheet:#0d1066;--text:#f1f4ff;--soft:#b9c4f5;--rule:#363ca6;
   --cold:#8fb6ff;--warm:#ff7a5c;--mixed:#e59bff;
 }
@@ -33,8 +30,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;}
 .link{display:inline-block;font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:var(--warm);padding:8px 0;transition:text-underline-offset .2s,color .2s;}
 .link:hover{color:var(--warm);text-underline-offset:8px;}
 
+/* Blueprint areas keep the same navy and pale ink in both themes */
+.print nav,.front,.specs,footer{--sheet:#061c38;--text:#e8f1ff;--soft:#a9c1e2;--warm:#ff5a45;--rule:#24466f;color:var(--text);}
+
 /* ── NAV ───────────────────────────────────── */
-nav{position:sticky;top:0;z-index:10;display:flex;background:var(--sheet);border-bottom:2px solid var(--text);padding:0 var(--pad);}
+nav{transition:background-color .25s,color .25s;position:sticky;top:0;z-index:10;display:flex;background:var(--sheet);border-bottom:2px solid var(--text);padding:0 var(--pad);}
 nav a,.theme-toggle{display:flex;align-items:center;min-height:52px;padding:0 clamp(9px,1.6vw,22px);font-weight:600;font-size:1rem;text-decoration:none;transition:background-color .15s,color .15s;}
 nav a:first-child{margin-left:calc(-1*clamp(9px,1.6vw,22px));}
 nav a:hover,.theme-toggle:hover{background:var(--text);color:var(--sheet);}
@@ -49,18 +49,33 @@ nav .brand{font-family:Anybody,sans-serif;font-weight:800;font-stretch:85%;}
 main,footer{position:relative;}
 .hero{--stage:calc(100vh - 54px);}
 @supports(height:100svh){.hero{--stage:calc(100svh - 54px);}}
-.stage{position:relative;}
+.stage{position:relative;background:#06203f;}
 #car{position:absolute;left:0;top:0;width:100%;height:var(--stage);display:block;}
-.front{position:relative;min-height:var(--stage);display:flex;align-items:flex-end;padding:0 var(--pad) clamp(16px,4vh,44px);}
-.stage > #about{position:relative;}
+.front{position:relative;min-height:var(--stage);display:flex;align-items:center;padding:0 var(--pad);}
+.stage > #about{position:relative;background:var(--sheet);padding-bottom:0;}
 .drive .hero{height:calc(var(--stage)*4.1);}
 .drive .stage{position:sticky;top:54px;height:var(--stage);}
 .drive #car{height:100vh;height:100lvh;}
+.drive #car{opacity:0;transition:opacity .4s;}
+.drive #car.on{opacity:1;}
 .drive .front{position:absolute;inset:0;}
-.drive .stage > #about{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding-top:0;padding-bottom:0;visibility:hidden;}
+.drive .stage > #about{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding-top:0;padding-bottom:0;background:none;visibility:hidden;}
+
+/* Labels on the car while the camera goes round it */
+.specs{position:absolute;inset:0;overflow:hidden;pointer-events:none;}
+html:not(.drive) .specs{display:none;}
+.spec{position:absolute;left:0;top:0;visibility:hidden;font-size:clamp(1rem,1.1vw,1.8rem);line-height:1.3;white-space:nowrap;--len:100px;}
+.spec::before{content:"";position:absolute;left:0;bottom:0;width:1.5px;height:var(--len);background:var(--text);}
+.spec{translate:0 -100%;padding:0 0 calc(var(--len) - 2.6em) 12px;}
+.spec b{display:block;color:var(--warm);font-weight:700;}
+.spec-down{translate:0 0;padding:calc(var(--len) - 2.6em) 0 0 12px;}
+.spec-down::before{bottom:auto;top:0;}
+.spec-end{translate:-100% -100%;padding-left:0;padding-right:12px;text-align:right;}
+.spec-end::before{left:auto;right:0;}
+.drs{position:absolute;left:0;right:0;top:9%;text-align:center;opacity:0;font:900 clamp(1.6rem,3vw,2.8rem)/1 Anybody,sans-serif;font-stretch:88%;}
 
 /* Title card, like the driver caption on a race broadcast */
-.card{width:min(100%,max(33rem,29vw));}
+.card{width:min(100%,max(27rem,28vw));}
 .who{display:flex;width:fit-content;max-width:100%;background:var(--text);color:var(--sheet);clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%);padding-right:44px;}
 .num{display:grid;place-items:center;background:var(--warm);color:var(--sheet);font:italic 900 clamp(2.1rem,3.2vw,4.6rem)/1 Anybody,sans-serif;padding:0 26px 0 16px;clip-path:polygon(0 0,100% 0,calc(100% - 15px) 100%,0 100%);}
 .who > div{padding:10px 0 11px 10px;}
@@ -170,8 +185,9 @@ h2{font:900 clamp(2rem,4vw,3.75rem)/1 Anybody,sans-serif;font-stretch:140%;margi
 .gh img{width:100%;min-width:660px;height:auto;}
 
 /* ── FOOTER ────────────────────────────────── */
-footer{display:flex;flex-direction:column;justify-content:flex-end;gap:22px;padding:clamp(56px,8vw,110px) var(--pad) 24px;overflow:clip;}
-#carFoot{display:block;width:100%;aspect-ratio:560/116;}
+footer{min-height:max(100vh - 54px,34rem);display:flex;flex-direction:column;justify-content:flex-end;gap:22px;padding:0 var(--pad) 24px;overflow:clip;background:#06203f;}
+#carFoot{position:absolute;inset:0;width:100%;height:100%;display:block;}
+footer > :not(canvas){position:relative;}
 .foot-mail{font:900 clamp(3.4rem,15vw,17rem)/.8 Anybody,sans-serif;font-stretch:70%;text-decoration:none;transition:font-stretch .6s cubic-bezier(.2,.9,.25,1),color .2s;}
 .foot-mail:hover,.foot-mail:focus-visible{color:var(--warm);font-stretch:100%;}
 .foot-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 40px;background:var(--sheet);border:2px solid var(--text);padding:10px 22px;}
@@ -179,7 +195,9 @@ footer{display:flex;flex-direction:column;justify-content:flex-end;gap:22px;padd
 
 /* ── TABLET AND PHONE ──────────────────────── */
 @media(max-width:760px){
+  .front{align-items:flex-end;padding-bottom:clamp(14px,3vh,28px);}
   .card-body{padding:14px 16px 6px;}
+  .spec{font-size:.95rem;}
   .about{grid-template-columns:1fr;}
   .about img{width:148px;}
   h2{font-stretch:115%;}
@@ -200,9 +218,11 @@ footer{display:flex;flex-direction:column;justify-content:flex-end;gap:22px;padd
   .foot-mail{font-size:20vw;font-stretch:62%;}
   .foot-mail:hover{font-stretch:74%;}
 }
+@media(max-aspect-ratio:9/10){.front{align-items:flex-end;padding-bottom:clamp(14px,3vh,28px);}}
 /* Phones held sideways and very short windows */
 @media(max-height:480px){
-  .card{width:min(100%,25rem);}
+  .card{width:min(100%,21rem);}
+  .spec{font-size:.8rem;}
   .card-body{padding:8px 14px 0;}
   .statement{font-size:1.15rem;}
   .cert{margin-top:4px;}
