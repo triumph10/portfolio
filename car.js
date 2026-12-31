@@ -490,7 +490,7 @@ function raceCar() {
     const beam = (x, y, c, a) => surface('car', { crease: 50 }, s => s.grid((u, v) => wingPoint(x, y, rad(a), c, v, lerp(-48, 48, u)), 12, 18));
     beam(508, 52, 17, 14); beam(520, 58, 12, 28);
     const main = (u, v) => wingPoint(495, 77.5, rad(9), 33, v, lerp(-47.6, 47.6, u), .11, .1);
-    surface('car', { crease: 50, tone: .1 }, s => s.grid(main, 16, 26, [4, 12]));
+    surface('car', { crease: 50, tone: .6 }, s => s.grid(main, 16, 26, [4, 12]));
     // Corners are rounded off by cutting them twice
     const soften = (pts, n = 2) => n ? soften(pts.flatMap((p, i) => { const q = pts[(i + 1) % pts.length]; return [[lerp(p[0], q[0], .2), lerp(p[1], q[1], .2)], [lerp(p[0], q[0], .8), lerp(p[1], q[1], .8)]]; }), n - 1) : pts;
     const side = soften([[488, 70], [486, 95], [491, 103.5], [548, 103.5], [553, 100], [553, 74], [547, 61], [533, 50.5], [516, 43], [505, 44], [500, 56]]);
@@ -501,7 +501,7 @@ function raceCar() {
 
     // The DRS flap is built level; the renderer turns it about its rear edge
     const flap = (u, v) => wingPoint(525, 98, 0, 22, v, lerp(-47.3, 47.3, u), .1, .07);
-    surface('flap', { crease: 50, tone: .3, kind: 3, mat: 1 }, s => { s.grid(flap, 20, 26, [5, 15]); s.fan(ring(flap, 0, 26)); s.fan(ring(flap, 1, 26)); });
+    surface('flap', { crease: 50, tone: .9, kind: 3, mat: 1 }, s => { s.grid(flap, 20, 26, [5, 15]); s.fan(ring(flap, 0, 26)); s.fan(ring(flap, 1, 26)); });
 
     // ── Inside the car, seen only in the blueprint
     const box = (rows, cols = [4, 12, 20, 28], bend) => surface('inner', { crease: 40 }, s => { const f = shell(rows, bend); s.grid(f, 8, 32, [0, 2, 4, 6, 8], cols); s.fan(ring(f, 0, 32)); s.fan(ring(f, 1, 32)); });
@@ -963,7 +963,7 @@ function raceCar() {
   const flapAngle = open => rad(lerp(FLAP.closed, FLAP.open, open));
   // The open slot between the main plane and the flap, seen from behind
   const slotTop = open => HINGE[1] - 22 * sin(flapAngle(open)) - .4;
-  const SLOT = { x: 528.2, bottom: 83.4, half: 47 };
+  const SLOT = { x: 528.2, bottom: 82, half: 47 };
   const hex = s => { const v = parseInt(s.slice(1), 16); return [(v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255]; };
 
   // Camera matrix. ax, ay: where the target lands on screen (0..1); fov is vertical, in degrees.
@@ -1040,7 +1040,7 @@ function raceCar() {
       if (waiting.size) collect();
       const step = (a, b) => clamp((P - a) / (b - a), 0, 1), P = o.build ?? 1;
       const sketch = step(0, .2), front = P <= .7 ? lerp(-6, 384, step(.13, .7)) : lerp(384, 960, step(.7, 1)), melt = step(.5, .7) * 1.35 + step(.7, 1);
-      const drafting = min(1, step(0, .02)) * (1 - step(.75, .95)), xray = P < 1, rush = o.rush ?? 1;
+      const drafting = min(1, step(0, .02)) * (1 - step(.8, .95)), xray = P < 1, rush = o.rush ?? 1;
       const w = canvas.width, h = canvas.height, M = camera(o.cam, w, h), C = o.C;
       gl.viewport(0, 0, w, h);
       gl.depthMask(true); gl.disable(gl.BLEND);
@@ -1088,7 +1088,7 @@ function raceCar() {
       }
       if (o.slot && progs.slot) {
         u = use('slot'); gl.bindVertexArray(none);
-        gl.uniform4f(u.box, SLOT.bottom, slotTop(o.open), SLOT.half, 0); gl.uniform3fv(u.glow, o.slot);
+        gl.uniform4f(u.box, SLOT.bottom + 1.4 * (1 - min(1, o.open * 8)), slotTop(o.open), SLOT.half, 0); gl.uniform3fv(u.glow, o.slot);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);

@@ -53,7 +53,7 @@ main,footer{position:relative;}
 #car{position:absolute;left:0;top:0;width:100%;height:var(--stage);display:block;}
 .front{position:relative;min-height:var(--stage);display:flex;align-items:center;padding:0 var(--pad);}
 .stage > #about{position:relative;background:var(--sheet);padding-bottom:0;}
-.drive .hero{height:calc(var(--stage)*4.1);}
+.drive .hero{height:calc(var(--stage)*3.6);}
 .drive .stage{position:sticky;top:54px;height:var(--stage);}
 .drive #car{height:100vh;height:100lvh;}
 .drive #car{opacity:0;transition:opacity .4s;}
@@ -61,15 +61,13 @@ main,footer{position:relative;}
 .drive .front{position:absolute;inset:0;}
 .drive .stage > #about{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding-top:0;padding-bottom:0;background:none;visibility:hidden;}
 
-/* Labels on the car while the camera goes round it */
+/* Labels on the car while the camera flies over it */
 .specs{position:absolute;inset:0;overflow:hidden;pointer-events:none;}
 html:not(.drive) .specs{display:none;}
 .spec{position:absolute;left:0;top:0;visibility:hidden;font-size:clamp(1rem,1.1vw,1.8rem);line-height:1.3;white-space:nowrap;--len:100px;}
 .spec::before{content:"";position:absolute;left:0;bottom:0;width:1.5px;height:var(--len);background:var(--text);}
 .spec{translate:0 -100%;padding:0 0 calc(var(--len) - 2.6em) 12px;}
 .spec b{display:block;color:var(--warm);font-weight:700;}
-.spec-down{translate:0 0;padding:calc(var(--len) - 2.6em) 0 0 12px;}
-.spec-down::before{bottom:auto;top:0;}
 .spec-end{translate:-100% -100%;padding-left:0;padding-right:12px;text-align:right;}
 .spec-end::before{left:auto;right:0;}
 .drs{position:absolute;left:0;right:0;top:9%;text-align:center;opacity:0;font:900 clamp(1.6rem,3vw,2.8rem)/1 Anybody,sans-serif;font-stretch:88%;}
@@ -218,7 +216,7 @@ footer > :not(canvas){position:relative;}
   .foot-mail{font-size:13vw;font-stretch:66%;}
   .foot-mail:hover{font-stretch:74%;}
 }
-@media(max-aspect-ratio:9/10){.front{align-items:flex-end;padding-bottom:clamp(14px,3vh,28px);}}
+@media(max-aspect-ratio:9/10){.spec{white-space:normal;text-wrap:balance;width:min(12em,39vw);}.front{align-items:flex-end;padding-bottom:clamp(14px,3vh,28px);}}
 /* Phones held sideways and very short windows */
 @media(max-height:480px){
   .card{width:min(100%,21rem);}

@@ -1,7 +1,7 @@
 /* The opening is one camera move around a 3D F1 car (car.js). The car starts as a
    blueprint; nano cells then build its body from the nose back while the camera
-   sweeps past the front wing up to the driver. After that, scroll takes the camera round to the rear wing, opens the
-   DRS and flies through the slot into the page. */
+   sweeps past the front wing up to the driver. After that, scroll carries the camera on
+   over the engine to the front of the rear wing, where the DRS opens and lets it through into the page. */
 (() => {
   const root = document.documentElement;
   const { load, create, SLOT, spline, hex, clamp, lerp, rad } = window.RaceCar;
@@ -65,8 +65,8 @@
   let W, H, CH, travel = 1, dpr = 1, tall = false;
   let time = still || scrollY > 40 || location.hash.length > 1 ? INTRO : 0, rate = 1, started = false;
   let went = 0, clock = 0;               // distance driven; seconds of animation
-  // One number drives the whole build: 0 blank paper, 1 finished car. Scrolling on completes it.
-  const built = () => still ? 1 : time < BUILD ? HERO * (1 - (1 - time / BUILD) ** 1.25) : lerp(HERO, 1, smooth(span(p, .03, .2)));
+  // One number drives the whole build: 0 blank paper, 1 finished car. Scrolling on completes it, just ahead of the camera.
+  const built = () => still ? 1 : time < BUILD ? HERO * (1 - (1 - time / BUILD) ** 1.25) : HERO + .17 * span(p, .03, .42) + .13 * span(p, .42, .5);
   // The road comes up to speed as the car becomes able to drive
   const rush = () => still ? 1 : smooth(span(time, 1.2, BUILD));
   let p = 0;                             // smoothed scroll progress through the opening
@@ -77,21 +77,21 @@
     wide: {
       intro: [[0, -1500, 36, 24, 60, 42, 0, 30, .5, .5], [.3, -430, 44, 66, 44, 36, 3, 32, .5, .5], [.52, -160, 57, 98, 66, 36, 7, 34, .5, .52],
         [.72, -34, 78, 116, 142, 54, 4, 33, .55, .51], [.88, 62, 91, 110, 215, 70, 1, 30.5, .63, .48], [1, 118, 98, 100, 268, 80, 0, 29, .69, .46]],
-      scroll: [[.05, 118, 98, 100, 268, 80, 0, 29, .69, .46], [.17, 160, 120, 360, 275, 58, 0, 34, .56, .5], [.29, 290, 185, 620, 283, 46, 0, 36, .5, .52],
-        [.42, 660, 135, 430, 430, 62, 0, 34, .5, .52], [.54, 830, 122, 90, 528, 78, 0, 30, .5, .52], [.64, 795, 89, 0, 528, 88.7, 0, 30, .5, .5]],
+      scroll: [[.05, 118, 98, 100, 268, 80, 0, 29, .69, .46], [.15, 178, 126, 82, 330, 86, 4, 38, .6, .48], [.26, 262, 146, 60, 420, 84, 10, 46, .52, .5],
+        [.38, 350, 134, 40, 505, 84, 18, 46, .5, .5], [.5, 418, 106, 27, 528, 88, 24, 42, .5, .5], [.62, 442, 90, 24, 528, 89.6, 24, 36, .5, .5]],
     },
     tall: {
       intro: [[0, -1700, 44, 24, 60, 44, 0, 34, .5, .5], [.3, -560, 54, 78, 44, 36, 2, 38, .5, .5], [.52, -230, 70, 118, 62, 36, 4, 42, .5, .5],
         [.72, -80, 90, 134, 136, 54, 3, 41, .5, .45], [.88, 32, 99, 122, 214, 70, 1, 39, .53, .38], [1, 98, 102, 108, 269, 80, 0, 38, .55, .33]],
-      scroll: [[.05, 98, 102, 108, 269, 80, 0, 38, .55, .33], [.17, 60, 190, 460, 262, 56, 0, 42, .5, .46], [.29, 40, 330, 830, 280, 40, 0, 42, .5, .5],
-        [.42, 760, 260, 560, 420, 60, 0, 42, .5, .5], [.54, 960, 150, 110, 528, 76, 0, 34, .5, .52], [.64, 905, 89, 0, 528, 88.7, 0, 30, .5, .5]],
+      scroll: [[.05, 98, 102, 108, 269, 80, 0, 38, .55, .33], [.15, 150, 136, 90, 320, 84, 4, 50, .53, .42], [.26, 235, 162, 62, 410, 80, 8, 60, .5, .5],
+        [.38, 325, 150, 40, 500, 82, 14, 62, .5, .5], [.5, 392, 116, 26, 528, 87, 22, 58, .5, .5], [.62, 424, 91, 22, 528, 89.6, 22, 48, .5, .5]],
     },
   };
-  // Labels in the side view: a point on the car, and leader length up (+) or down (-)
+  // Labels passed on the way: when each one shows, a point on the car, and leader length
   const SPECS = [
-    { at: [372, 90, 14], wide: 245, tall: 105 },
-    { at: [482, 62, 4], wide: 180, tall: 190 },
-    { at: [215, 6, 66], wide: -165, tall: -150 },
+    { from: .16, to: .29, at: [385, 88, 2], wide: 270, tall: 210 },
+    { from: .31, to: .42, at: [470, 66, 3], wide: 430, tall: 300 },
+    { from: .42, to: .51, at: [540, 100, 40], wide: 90, tall: 90, end: true },
   ];
   const view = r => ({ eye: r.slice(1, 4), at: r.slice(4, 7), fov: r[7], ax: r[8], ay: r[9] });
 
@@ -105,14 +105,14 @@
       cam = view(spline(path.intro, u));
       o.fog = 1750 + 4250 * span(u, .04, .4);
     } else {
-      cam = view(spline(path.scroll, clamp(p, .05, .64)));
-      o.open = smooth(span(p, .53, .65));
+      cam = view(spline(path.scroll, clamp(p, .05, .62)));
+      o.open = smooth(span(p, .54, .66));
       z = smooth(span(p, .66, 1));
-      if (p > .4) o.slot = [0, 1, 2].map(i => lerp(1, paper[i], span(z, .2, .6)));
+      if (o.open > 0) o.slot = [0, 1, 2].map(i => lerp(1, paper[i], span(z, .2, .6)));
       if (z > 0) {
         // Fly into the open slot. About is sized to sit inside it, so it grows with it.
-        const near = 4 / Math.tan(rad(cam.fov) / 2), far = cam.eye[0] - SLOT.x, d = far * (near / far) ** z;
-        cam.eye[0] = SLOT.x + d;
+        const near = 4 / Math.tan(rad(cam.fov) / 2), far = SLOT.x - cam.eye[0], d = far * (near / far) ** z;
+        cam.eye[0] = SLOT.x - d;
         k = near / d;
       }
     }
@@ -127,10 +127,11 @@
       cam.fov = 2 * Math.atan(Math.tan(rad(cam.fov) / 2) * CH / H) * 180 / Math.PI;
       cam.ay *= H / CH;
       o.cam = cam;
-      const show = span(p, .2, .27) * (1 - span(p, .34, .4));
-      o.lights = 1 - show;                 // keep streaks from crossing the labels
+      const shows = SPECS.map(s => span(p, s.from, s.from + .03) * (1 - span(p, s.to - .03, s.to)));
+      o.lights = 1 - Math.max(...shows);   // keep streaks from crossing the labels
       const spot = draw(o);
       specs.forEach((el, i) => {
+        const show = shows[i];
         el.style.opacity = show;
         el.style.visibility = show ? 'visible' : 'hidden';
         if (!show) return;
@@ -140,7 +141,7 @@
       });
     }
     if (still) return;
-    const label = span(p, .47, .52) * (1 - span(p, .66, .7)), word = o.open > .5 ? 'DRS open' : 'DRS closed';
+    const label = span(p, .47, .52) * (1 - span(p, .66, .7)), word = o.open > .03 ? 'DRS open' : 'DRS closed';
     drs.style.opacity = label;
     if (drs.textContent !== word) drs.textContent = word;
     canvas.style.opacity = z > .94 ? 1 - span(z, .94, 1) : '';
@@ -315,7 +316,7 @@
     travel = Math.max(1, hero.offsetHeight - H);
     sizeCanvas();
     tall = W < H * .9;
-    specs.forEach(el => el.classList.toggle('spec-end', tall && !el.classList.contains('spec-down')));
+    specs.forEach((el, i) => el.classList.toggle('spec-end', tall && SPECS[i].end));
     sizeFoot();
     tracks.forEach(buildTrack);
     dirty = footDirty = true;
