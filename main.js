@@ -21,13 +21,13 @@
   // ── THEME ────────────────────────────────────────────────────
   const toggle = $('#themeToggle');
   // The opening keeps its own colours in both themes. red is the accent.
-  const C = { back: hex('#09090b'), body: hex('#0d0d10'), lit: hex('#45403a'), ink: hex('#f3ecdf'), red: hex('#d9a94e') };
+  const C = { back: hex('#000000'), body: hex('#050506'), lit: hex('#3b3c40'), ink: hex('#f4f2ee'), red: hex('#e2b558') };
   let paper = [1, 1, 1];
   function paintTheme() {
     const dark = root.dataset.theme === 'dark';
     toggle.textContent = dark ? 'Day' : 'Night';
     toggle.setAttribute('aria-label', dark ? 'Switch to day theme' : 'Switch to night theme');
-    $('#ghchart').src = `https://ghchart.rshah.org/${dark ? 'd9a94e' : '96650f'}/triumph10`;
+    $('#ghchart').src = `https://ghchart.rshah.org/${dark ? 'e2b558' : '96650f'}/triumph10`;
     paper = hex(cssVar('--sheet'));
     paintBar();
     dirty = footDirty = true;
@@ -36,7 +36,7 @@
   let onPrint = !still;
   function paintBar() {
     root.classList.toggle('print', onPrint);
-    $('meta[name="theme-color"]').content = onPrint ? '#0b0b0d' : cssVar('--sheet');
+    $('meta[name="theme-color"]').content = onPrint ? '#000000' : cssVar('--sheet');
   }
   toggle.addEventListener('click', () => {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -58,7 +58,7 @@
 
   // ── CAMERA ───────────────────────────────────────────────────
   const INTRO = 4.8;                     // seconds until the camera settles on the driver
-  const SPEED = 2600, SPIN = 15;         // road, cm per second; wheels, radians per second
+  const SPEED = 8300, SPIN = 47;         // road, cm per second (300 km/h); wheels, radians per second
   let W, H, CH, travel = 1, dpr = 1, tall = false;
   let time = still || scrollY > 40 || location.hash.length > 1 ? INTRO : 0, rate = 1, started = false;
   let went = 0;                          // distance driven
@@ -90,7 +90,7 @@
 
   function shoot() {
     const path = PATH[tall ? 'tall' : 'wide'];
-    const o = { C, dpr, open: 0, fog: 6000, slot: null, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, weight: (tall ? .9 : 1) * (dpr < 1.5 ? 1.2 : 1) };
+    const o = { C, dpr, open: 0, fog: 6000, slot: null, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, spin: still ? 0 : SPIN / 60, weight: (tall ? .9 : 1) * (dpr < 1.5 ? 1.2 : 1) };
     let cam, k = 0, z = 0;
     if (time < INTRO) {
       // Fast at first, easing off only at the very end, so nothing pauses on the way
@@ -112,7 +112,7 @@
     if (!still) {
       // A little life in the camera, as if mounted on a chase car
       const s = went / SPEED, calm = 1 - span(z, 0, .3);
-      cam.eye[1] += (Math.sin(s * 5.1) * .22 + Math.sin(s * 11.7) * .1) * calm;
+      cam.eye[1] += (Math.sin(s * 6.3) * .22 + Math.sin(s * 17.9) * .13 + Math.sin(s * 41) * .06) * calm;
       cam.eye[2] += Math.sin(s * 3.3) * .35 * calm;
     }
     if (draw) {
@@ -120,8 +120,9 @@
       cam.fov = 2 * Math.atan(Math.tan(rad(cam.fov) / 2) * CH / H) * 180 / Math.PI;
       cam.ay *= H / CH;
       o.cam = cam;
-      const spot = draw(o);
       const show = span(p, .2, .27) * (1 - span(p, .34, .4));
+      o.lights = 1 - show;                 // keep streaks from crossing the labels
+      const spot = draw(o);
       specs.forEach((el, i) => {
         el.style.opacity = show;
         el.style.visibility = show ? 'visible' : 'hidden';
@@ -161,7 +162,7 @@
     const narrow = foot.clientWidth < 760, left = 1500 * (1 - footAt) ** 1.5;
     const cam = narrow ? { eye: [-330, 230, 620], at: [270, 40, 0], fov: 44, ax: .5, ay: .36 } : { eye: [-330, 170, 560], at: [270, 45, 0], fov: 34, ax: .6, ay: .42 };
     if (narrow) cam.fov = 2 * Math.atan(Math.tan(rad(26)) * .5 * foot.clientHeight / foot.clientWidth * 1.14) * 180 / Math.PI;
-    footDraw({ C, dpr: foot.width / foot.clientWidth, cam, open: 0, fog: 6000, shift: left, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, weight: .85 });
+    footDraw({ C, dpr: foot.width / foot.clientWidth, cam, open: 0, fog: 6000, shift: left, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, spin: still ? 0 : SPIN / 60, weight: .85 });
   }
   // Prepared shortly before it is needed, so scrolling into it stays smooth
   new IntersectionObserver((es, me) => {
