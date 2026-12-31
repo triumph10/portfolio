@@ -588,20 +588,68 @@ function raceCar() {
         const q = (i, j) => { const s = i / nx, t = j / ny; return [...(w.o.flip ? at(1 - s, 1 - t) : at(s, t)), lerp(u0, u1, s), lerp(v0, v1, t)]; };
         for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) out.push(...q(i, j), ...q(i + 1, j), ...q(i + 1, j + 1), ...q(i, j), ...q(i + 1, j + 1), ...q(i, j + 1));
       }
-      for (const n of ['faces', 'tris', 'lines']) g[k][n] = new Float32Array(g[k][n]);
+      for (const n of ['faces', 'tris', 'lines']) arrange(g[k], n);
       g[k].decals = new Float32Array(out);
     }
     // Three texels per cell: centre + material, edge direction + chance, edge direction + chance (0 if the shape has no inside)
     const rows = penY + shelf + 2, data = new Float32Array(WIDE * 3 * rows * 4);
+    const hubs = new Uint8Array(WIDE * rows);          // 1 front wheel, 2 rear wheel
     for (let i = 3; i < data.length; i += 12) data[i] = -9;
     let dice = 7;
     const roll = () => (dice = (dice * 16807) % 2147483647) / 2147483647;
     for (const [id, q] of cells) {
       data.set([...q.C, q.mat, ...q.T, roll(), ...q.B, q.out * (.05 + .95 * roll())], id * 12);
+      hubs[id] = q.group === 'front' ? 1 : q.group === 'rear' ? 2 : 0;
       if (q.sure && q.plate) g[q.group].plates.push(id);
     }
-    for (const k of GROUPS) g[k].plates = new Float32Array(g[k].plates);
-    return { groups: g, cells: { data, rows } };
+    for (const k of GROUPS) arrange(g[k], 'plates', data, k === 'front' ? 105 : k === 'rear' ? 465 : 0);
+    return { groups: g, cells: { data, hubs, rows } };
+  }
+
+  /* Neighbouring pieces are stored next to each other in blocks. Each block has a row of ten numbers: centre,
+     radius, average direction, how far directions stray from it (radians), and for plates the first and last
+     moment the build reaches it. The renderer uses these to leave out blocks nobody can see. */
+  const BLOCK = { faces: 128, tris: 64, lines: 48, plates: 128 }, PIECE = { faces: 30, tris: 18, lines: 7, plates: 1 };
+  const step3 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  function reach(x, y, z, hub) {                       // where along the build a cell sits, as in state()
+    if (hub) return hub + (Math.hypot(x - hub, y - 36) - 14) * 1.6;
+    return x + max(0, 65 - y) * lerp(.35, 3.2, step3(218, 246, x)) * step3(100, 200, x) * (1 - step3(330, 480, x)) - 46 * (1 - step3(20, 27, Math.hypot(x - 270, y - 79, z)));
+  }
+  function arrange(g, name, data, hub = 0) {
+    const src = Float32Array.from(g[name]), size = PIECE[name], n = src.length / size, per = BLOCK[name], keys = new Float64Array(n), mids = new Float32Array(n * 3), dirs = new Float32Array(n * 3);
+    // Where a piece keeps its points and directions
+    const pts = name === 'faces' ? [0, 10, 20] : name === 'tris' ? [0, 3, 6] : name === 'lines' ? [0, 3] : [0], ways = name === 'tris' ? [9, 12, 15] : [];
+    const from = data || src, base = i => data ? src[i] * 12 : i * size;
+    for (let i = 0; i < n; i++) {
+      const o = base(i), m = i * 3;
+      for (let a = 0; a < 3; a++) {
+        for (const k of pts) mids[m + a] += from[o + k + a] / pts.length;
+        for (const k of ways) dirs[m + a] += from[o + k + a] / 3;
+      }
+      const turn = ways.length ? Math.floor((Math.atan2(dirs[m + 1], dirs[m + 2]) + PI) / PI * 5.99) : 0;
+      // One sortable number: side, then stretch of car, direction, height; the piece's own number breaks ties
+      keys[i] = ((((mids[m + 2] < 0 ? 64 : 0) + Math.floor((mids[m] + 100) / 36)) * 16 + turn) * 16 + Math.floor((mids[m + 1] + 20) / 18)) * 1048576 + i;
+    }
+    keys.sort();
+    const out = new Float32Array(n * size), marks = new Float32Array(Math.ceil(n / per) * 10);
+    for (let b = 0, to = 0; b * per < n; b++) {
+      const end = min(n, (b + 1) * per), len = end - b * per;
+      let cx = 0, cy = 0, cz = 0, dx = 0, dy = 0, dz = 0, r = 0, low = 1, first = 1e9, last = -1e9;
+      for (let e = b * per; e < end; e++) {
+        const i = keys[e] % 1048576, m = i * 3, o = i * size;
+        cx += mids[m] / len; cy += mids[m + 1] / len; cz += mids[m + 2] / len; dx += dirs[m]; dy += dirs[m + 1]; dz += dirs[m + 2];
+        for (let k = 0; k < size; k++) out[to++] = src[o + k];
+      }
+      const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; dx /= l; dy /= l; dz /= l;
+      for (let e = b * per; e < end; e++) {
+        const o = base(keys[e] % 1048576);
+        for (const k of pts) { const x = from[o + k] - cx, y = from[o + k + 1] - cy, z = from[o + k + 2] - cz; r = max(r, x * x + y * y + z * z); }
+        for (const k of ways) low = min(low, from[o + k] * dx + from[o + k + 1] * dy + from[o + k + 2] * dz);
+        if (data) { const at = reach(from[o], from[o + 1], from[o + 2], hub); first = min(first, at); last = max(last, at); }
+      }
+      marks.set([cx, cy, cz, Math.sqrt(r), dx, dy, dz, Math.acos(clamp(low, -1, 1)), first, last], b * 10);
+    }
+    g[name] = out; g[name + 'Marks'] = marks;
   }
 
   // ── LETTERING TEXTURE ────────────────────────────────────────
@@ -625,7 +673,7 @@ function raceCar() {
     await Promise.race([document.fonts.load('italic 700 100px Anybody'), new Promise(ok => setTimeout(ok, 2500))]).catch(() => {});
     const { cv, table } = atlas();
     const made = await new Promise((ok, fail) => {
-      const src = `const car = (${raceCar})(); onmessage = e => { const m = car.build(...e.data); postMessage(m, [m.cells.data.buffer, ...Object.values(m.groups).flatMap(k => Object.values(k).map(a => a.buffer))]); };`;
+      const src = `const car = (${raceCar})(); onmessage = e => { const m = car.build(...e.data); postMessage(m, [m.cells.data.buffer, m.cells.hubs.buffer, ...Object.values(m.groups).flatMap(k => Object.values(k).map(a => a.buffer))]); };`;
       const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
       w.onmessage = e => { ok(e.data); w.terminate(); };
       w.onerror = fail;
@@ -653,7 +701,7 @@ function raceCar() {
     return mix(mix(mix(chance(i), chance(i + e.yxx), f.x), mix(chance(i + e.xyx), chance(i + e.yyx), f.x), f.y),
                mix(mix(chance(i + e.xxy), chance(i + e.yxy), f.x), mix(chance(i + e.xyy), chance(i + e.yyy), f.x), f.y), f.z);
   }
-  float state(vec3 c, float seed){
+  float stateAt(vec3 c, float seed, float hub){
     float x = hub > 0. ? hub + (length(c.xy - vec2(hub, 36.)) - 14.) * 1.6 : c.x;
     if (hub == 0.) x += max(0., 65. - c.y) * mix(.35, 3.2, smoothstep(218., 246., c.x)) * smoothstep(100., 200., c.x) * (1. - smoothstep(330., 480., c.x)) - 46. * (1. - smoothstep(20., 27., distance(c, vec3(270., 79., 0.))));
     // Lanes along the car, each with its own lead: the edge advances as streams, not as noise
@@ -666,6 +714,10 @@ function raceCar() {
     }
     return q;
   }
+  float state(vec3 c, float seed){ return stateAt(c, seed, hub); }
+  // The answer for a whole cell, worked out once per frame by the cook program
+  uniform highp sampler2D ripe;
+  float ripeness(ivec2 cell){ vec2 v = texelFetch(ripe, cell, 0).rg; return (v.r * 65280. + v.g * 255.) / 65535. * 5. - 1.; }
   float drawn(vec3 p){ return p.x / 560. * .72 + chance(floor(p * .31)) * .24; }                       // when the pencil reaches p
   vec3 hot(float h){ return mix(mix(vec3(.2, .08, .015), vec3(.95, .48, .1), smoothstep(0., .55, h)), vec3(1., .78, .4), smoothstep(.5, 1., h)); }`;
   // Which hexagon a point is in, and where inside it (centre 0, flat edge at .866)
@@ -722,6 +774,19 @@ function raceCar() {
   precision highp float; in float side; in vec4 tint; flat in float half_; out vec4 o;
   void main(){ o = vec4(tint.rgb, tint.a * clamp(half_ + .5 - abs(side), 0., 1.)); }`;
   const SHADERS = {
+    // Works out the state of every cell once, into a small picture the other programs look things up in
+    cook: [`#version 300 es
+      void main(){ gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2. - 1., 0., 1.); }`,
+      `#version 300 es
+      precision highp float; uniform highp sampler2D hubs; out vec4 o;` + NANO + `
+      void main(){
+        ivec2 at = ivec2(gl_FragCoord.xy); vec4 a = texelFetch(cells, ivec2(at.x * 3, at.y), 0); o = vec4(0.);
+        if (a.w < -5.) return;
+        float h = texelFetch(hubs, at, 0).r * 255.;
+        float q = stateAt(a.xyz, texelFetch(cells, ivec2(at.x * 3 + 1, at.y), 0).w, h > 1.5 ? 465. : h > .5 ? 105. : 0.);
+        float v = floor(clamp((q + 1.) / 5., 0., 1.) * 65535. + .5), hi = floor(v / 256.);
+        o = vec4(hi / 255., (v - hi * 256.) / 255., 0., 1.);
+      }`],
     // Finished bodywork. A cell is painted only once its plate has locked in.
     face: [HEAD + NANO + `
       layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in float t; layout(location=3) in vec2 g; layout(location=4) in float w;
@@ -745,8 +810,8 @@ function raceCar() {
           n = normalize(n + (vec3(cloud(lp * .5 + time), cloud(lp * .5 - time), cloud(lp * .5 + 9.)) - .5) * exp(-d * 5.) * .9);
         } else if (front < 850.) {
           ivec2 at = ivec2(int(h.x) * 3, int(h.y));
-          vec4 a = texelFetch(cells, at, 0); seed = texelFetch(cells, at + ivec2(1, 0), 0).w;
-          float q = state(a.w < -5. ? lp : a.xyz, seed);
+          seed = texelFetch(cells, at + ivec2(1, 0), 0).w;
+          float q = texelFetch(cells, at, 0).w < -5. ? state(lp, seed) : ripeness(ivec2(h.xy));
           if (q < 1.) discard;
           // Looking through an opening at the inside of a panel: leave it as blueprint
           if (hub == 0. && texelFetch(cells, at + ivec2(2, 0), 0).w != 0. && dot(n, v) < -.12) discard;
@@ -779,10 +844,11 @@ function raceCar() {
       out vec3 vn, vp; out vec2 hx; out float q; flat out float mat, tone, seed;
       void main(){
         int i = int(id), y = i / ${WIDE}, x = (i - y * ${WIDE}) * 3;
-        vec4 a = texelFetch(cells, ivec2(x, y), 0), b = texelFetch(cells, ivec2(x + 1, y), 0), c = texelFetch(cells, ivec2(x + 2, y), 0);
-        seed = b.w; float dice = (abs(c.w) - .05) / .95; q = state(a.xyz, seed);
+        q = ripeness(ivec2(i - y * ${WIDE}, y));
         gl_Position = vec4(2., 2., 2., 1.);
         if (q <= .12 || q >= 1.) return;
+        vec4 a = texelFetch(cells, ivec2(x, y), 0), b = texelFetch(cells, ivec2(x + 1, y), 0), c = texelFetch(cells, ivec2(x + 2, y), 0);
+        seed = b.w; float dice = (abs(c.w) - .05) / .95;
         vec3 C = place(a.xyz), T = turn(b.xyz), B = turn(c.xyz), up = normalize(cross(T, B)); up *= sign(dot(up, eye - C) + 1e-6);
         vec3 S = vec3(-1., 0., 0.) - up * -up.x; S = length(S) > .2 ? normalize(S) : normalize(T);
         vec3 L = cross(up, S);
@@ -816,9 +882,10 @@ function raceCar() {
       layout(location=0) in float id; out vec2 g; out float a;
       void main(){
         int i = int(id), y = i / ${WIDE}, x = (i - y * ${WIDE}) * 3;
-        vec4 c = texelFetch(cells, ivec2(x, y), 0); float q = state(c.xyz, texelFetch(cells, ivec2(x + 1, y), 0).w);
+        float q = ripeness(ivec2(i - y * ${WIDE}, y));
         a = smoothstep(.72, 1., q) * (1. - smoothstep(1., 1.3, q)); gl_Position = vec4(2., 2., 2., 1.);
         if (a <= .01) return;
+        vec4 c = texelFetch(cells, ivec2(x, y), 0);
         g = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
         vec4 P = M * vec4(place(c.xyz), 1.); vec4 Q = M * vec4(place(c.xyz) + vec3(0., 1., 0.), 1.);
         float px = distance(P.xy / P.w * screen, Q.xy / Q.w * screen) / screen.y;
@@ -982,8 +1049,13 @@ function raceCar() {
   // all: wait for every shader. Otherwise start once the blueprint can be drawn; paint joins when ready.
   // loaded: the promise from load(), so shaders and shapes are prepared side by side.
   async function create(canvas, all, loaded) {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    // First ask for real graphics hardware; if there is none, take what there is and say so
+    const want = { antialias: true, alpha: false, powerPreference: 'high-performance' };
+    let gl = canvas.getContext('webgl2', { ...want, failIfMajorPerformanceCaveat: true }), slow = false;
+    if (!gl) { gl = canvas.getContext('webgl2', { ...want, antialias: false }); slow = true; }
     if (!gl) return null;
+    const id = gl.getExtension('WEBGL_debug_renderer_info');
+    if (/swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(id ? id.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) slow = true;
     const side = gl.getExtension('KHR_parallel_shader_compile'), progs = {}, waiting = new Map();
     for (const k in SHADERS) {
       const pr = gl.createProgram();
@@ -1002,7 +1074,7 @@ function raceCar() {
       }
       return broken || (all ? !waiting.size : ['paper', 'road', 'wall', 'line', 'rim', 'ghost'].every(k => progs[k]));
     };
-    while (!collect()) await new Promise(ok => setTimeout(ok, 16));
+    while (!collect()) if (gl.isContextLost()) return null; else await new Promise(ok => setTimeout(ok, 16));
     await loaded;
     if (broken || !model) return null;
     const vao = (data, sizes, each) => {
@@ -1011,7 +1083,7 @@ function raceCar() {
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       let o = 0;
       sizes.forEach((s, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, s, gl.FLOAT, false, stride * 4, o * 4); if (each) gl.vertexAttribDivisor(i, 1); o += s; });
-      return { v, n: data.length / stride };
+      return { v, n: data.length / stride, buf: gl.getParameter(gl.ARRAY_BUFFER_BINDING), sizes, stride, at: 0 };
     };
     const parts = {};
     for (const k of GROUPS) {
@@ -1022,6 +1094,15 @@ function raceCar() {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, WIDE * 3, model.cells.rows, 0, gl.RGBA, gl.FLOAT, model.cells.data);
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    const small = (unit, w, h, inner, format, data) => {
+      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, format, gl.UNSIGNED_BYTE, data); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      return t;
+    };
+    small(2, WIDE, model.cells.rows, gl.R8, gl.RED, model.cells.hubs);
+    const pan = gl.createFramebuffer(), ripe = small(3, WIDE, model.cells.rows, gl.RGBA8, gl.RGBA, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pan); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ripe, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, model.atlas);
@@ -1035,10 +1116,50 @@ function raceCar() {
 
     /* o: cam, C colours, shift (car position), roll (wheels), open (flap 0..1),
        went (distance driven), blur (cm per frame), spin (wheel turn per frame), lights (barrier streaks 0..1),
-       build (0 blank paper, .22 drawn, .7 hero, 1 finished), live (self-repair 0..1), time (seconds), rush (0 parked .. 1 at speed), fog (distance), slot (colour or null), weight (line thickness) */
-    return function draw(o) {
+       build (0 blank paper, .22 drawn, .7 hero, 1 finished), live (self-repair 0..1), time (seconds), rush (0 parked .. 1 at speed), fog (distance), slot (colour or null), weight (line thickness), light (true on a slow device) */
+    let cooked = '';
+    draw.slow = slow;
+    const NAMES = { face: 'faces', line: 'lines', rim: 'tris', plate: 'plates' };
+    // The stretches of a part worth drawing: on screen, and for outlines and plates, with something to show
+    function visible(k, kind, planes, eye, shift, front, live) {
+      const marks = model.groups[k][NAMES[kind] + 'Marks'], per = BLOCK[NAMES[kind]], total = parts[k][kind].n / (kind === 'face' ? 3 : 1), hub = k === 'front' ? 105 : k === 'rear' ? 465 : 0, runs = [];
+      const spare = kind === 'plate' ? 46 : k === 'flap' ? 16 : 3;       // room for plates in flight, the moving flap, line thickness
+      next: for (let b = 0, i = 0; i < marks.length; b++, i += 10) {
+        if (kind === 'plate') {
+          if (front < marks[i + 8]) continue;                             // not reached yet
+          if (front - marks[i + 9] - 77 > 58 * (live ? .5 + 4.5 / (1 + 2 * live) : 1)) continue;    // locked for good
+        }
+        let x = marks[i], y = marks[i + 1], z = marks[i + 2], r = marks[i + 3] + spare;
+        if (hub) { r += Math.hypot(x - hub, y - 36); x = hub; y = 36; }  // wheels turn
+        x += shift;
+        for (const p of planes) if (p[0] * x + p[1] * y + p[2] * z + p[3] < -r) continue next;
+        if (kind === 'rim' && !hub && k !== 'flap') {
+          // An outline only runs where the surface is side-on to the camera
+          const dx = eye[0] - x, dy = eye[1] - y, dz = eye[2] - z, far = Math.hypot(dx, dy, dz), stray = marks[i + 7] + Math.asin(min(1, r / far)) + .02;
+          if (stray < PI / 2 && Math.abs(dx * marks[i + 4] + dy * marks[i + 5] + dz * marks[i + 6]) / far > sin(stray)) continue;
+        }
+        const last = runs[runs.length - 1], from = b * per, to = min(total, from + per);
+        if (last && from - last[1] <= per) last[1] = to; else runs.push([from, to]);
+      }
+      return runs;
+    }
+    // Draws only those stretches
+    function sweep(f, runs, verts) {
+      gl.bindVertexArray(f.v);
+      for (const [from, to] of runs) {
+        if (!verts) { gl.drawArrays(gl.TRIANGLES, from * 3, (to - from) * 3); continue; }
+        if (f.at !== from) {
+          f.at = from; gl.bindBuffer(gl.ARRAY_BUFFER, f.buf);
+          let o = from * f.stride;
+          f.sizes.forEach((s, i) => { gl.vertexAttribPointer(i, s, gl.FLOAT, false, f.stride * 4, o * 4); o += s; });
+        }
+        gl.drawArraysInstanced(verts > 4 ? gl.TRIANGLES : gl.TRIANGLE_STRIP, 0, verts, to - from);
+      }
+    }
+    return draw;
+    function draw(o) {
       if (waiting.size) collect();
-      const step = (a, b) => clamp((P - a) / (b - a), 0, 1), P = o.build ?? 1;
+      const step = (a, b) => clamp((P - a) / (b - a), 0, 1), P = o.build ?? 1, live = o.live || 0;
       const sketch = step(0, .2), front = P <= .7 ? lerp(-6, 384, step(.13, .7)) : lerp(384, 960, step(.7, 1)), melt = step(.5, .7) * 1.35 + step(.7, 1);
       const drafting = min(1, step(0, .02)) * (1 - step(.8, .95)), xray = P < 1, rush = o.rush ?? 1;
       const w = canvas.width, h = canvas.height, M = camera(o.cam, w, h), C = o.C;
@@ -1055,13 +1176,18 @@ function raceCar() {
         if (u.fog) gl.uniform1f(u.fog, o.fog);
         const set = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
         if (u.cells) gl.uniform1i(u.cells, 1);
-        set('front', front); set('melt', melt); set('sketch', sketch); set('live', o.live || 0); set('time', (o.time || 0) % 1000); set('drafting', drafting); set('rush', rush); set('inner', 0); set('hub', 0);
+        if (u.hubs) gl.uniform1i(u.hubs, 2);
+        if (u.ripe) gl.uniform1i(u.ripe, 3);
+        set('front', front); set('melt', melt); set('sketch', sketch); set('live', live); set('time', (o.time || 0) % 1000); set('drafting', drafting); set('rush', rush); set('inner', 0); set('hub', 0);
         if (u.went) gl.uniform1f(u.went, (o.went || 0) % 84000);
         if (u.blur) gl.uniform1f(u.blur, o.blur || 0);
         for (const c of ['back', 'body', 'lit', 'ink', 'red']) if (u[c]) gl.uniform3fv(u[c], C[c]);
         return u;
       };
-      const wheel = k => k === 'front' || k === 'rear', shots = o.spin ? 6 : 1;
+      const row = i => [M[i], M[4 + i], M[8 + i], M[12 + i]], [X, Y, Z, W] = [0, 1, 2, 3].map(row);
+      const planes = [[X, 1], [X, -1], [Y, 1], [Y, -1], [Z, 1]].map(([v, s]) => { const p = W.map((w_, i) => w_ + v[i] * s), l = Math.hypot(p[0], p[1], p[2]); return p.map(c => c / l); });
+      const seen = {}, show = (k, kind) => seen[k + kind] ??= visible(k, kind, planes, o.cam.eye, o.shift || 0, front, live);
+      const wheel = k => k === 'front' || k === 'rear', shots = o.spin ? (o.light ? 2 : 6) : 1;
       const pose = (u, k, i = 0) => {
         const a = k === 'flap' ? flapAngle(o.open) : wheel(k) ? (o.roll || 0) + (o.spin || 0) * i / shots : 0;
         const p = k === 'flap' ? HINGE : k === 'front' ? [105, 36] : k === 'rear' ? [465, 36] : [0, 0];
@@ -1069,10 +1195,22 @@ function raceCar() {
         if (u.inner) gl.uniform1f(u.inner, k === 'inner' ? 1 : 0);
         gl.uniform2f(u.piv, ...p); gl.uniform2f(u.rot, cos(a), sin(a));
         gl.uniform1f(u.shift, o.shift || 0);
-        if (u.alpha) gl.uniform1f(u.alpha, wheel(k) && shots > 1 ? .26 : 1);
+        if (u.alpha) gl.uniform1f(u.alpha, wheel(k) && shots > 1 ? (o.light ? .6 : .26) : 1);
       };
 
-      gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(none); use('paper'); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(none);
+      const recipe = [front, live, live ? o.time : 0].join();
+      if (P > .13 && front < 850 && progs.cook && cooked !== recipe) {
+        cooked = recipe;
+        // The picture can't be read while it is being drawn into
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, pan); gl.viewport(0, 0, WIDE, model.cells.rows);
+        use('cook'); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
+        gl.bindTexture(gl.TEXTURE_2D, ripe); gl.activeTexture(gl.TEXTURE0);
+      }
+      const building = P > .13 && front < 850 && cooked, painted = building || front >= 850;
+      use('paper'); gl.drawArrays(gl.TRIANGLES, 0, 3);
       const road = use('road');
       gl.uniform1f(road.shift, o.shift || 0);
       gl.enable(gl.BLEND); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -1081,10 +1219,10 @@ function raceCar() {
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       let u;
-      if (progs.face) { u = use('face'); for (const k of SOLID) { const f = parts[k].face; pose(u, k); gl.bindVertexArray(f.v); gl.drawArrays(gl.TRIANGLES, 0, f.n); } }
-      if (xray && P > .13 && progs.plate) {
+      if (progs.face && painted) { u = use('face'); for (const k of SOLID) { pose(u, k); sweep(parts[k].face, show(k, 'face')); } }
+      if (building && progs.plate) {
         u = use('plate');
-        for (const k of SOLID) { const f = parts[k].plate; pose(u, k); gl.bindVertexArray(f.v); gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, f.n); }
+        for (const k of SOLID) { pose(u, k); sweep(parts[k].plate, show(k, 'plate'), 12); }
       }
       if (o.slot && progs.slot) {
         u = use('slot'); gl.bindVertexArray(none);
@@ -1096,9 +1234,9 @@ function raceCar() {
       if (xray) {
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
         u = use('ghost'); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(3, 3);          // stay behind finished paint
-        for (const k of drafting ? [...SOLID, 'inner'] : SOLID) { const f = parts[k].face; pose(u, k); gl.bindVertexArray(f.v); gl.drawArrays(gl.TRIANGLES, 0, f.n); }
+        for (const k of drafting ? [...SOLID, 'inner'] : SOLID) { pose(u, k); sweep(parts[k].face, show(k, 'face')); }
         gl.polygonOffset(1, 1); gl.disable(gl.POLYGON_OFFSET_FILL);
-        if (P > .13 && progs.spark) { u = use('spark'); for (const k of SOLID) { const f = parts[k].plate; pose(u, k); gl.bindVertexArray(f.v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.n); } }
+        if (building && !o.light && progs.spark) { u = use('spark'); for (const k of SOLID) { pose(u, k); sweep(parts[k].plate, show(k, 'plate'), 4); } }
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       }
       // Spinning wheels are drawn several times along their turn, like an open shutter
@@ -1106,11 +1244,11 @@ function raceCar() {
       if (progs.text) for (const k of GROUPS) { const f = parts[k].text; if (!f.n) continue; gl.bindVertexArray(f.v); for (let i = 0; i < (wheel(k) ? shots : 1); i++) { pose(u, k, i); gl.drawArrays(gl.TRIANGLES, 0, f.n); } }
       for (const n of ['line', 'rim']) {
         u = use(n);
-        for (const k of drafting ? GROUPS : SOLID) { const f = parts[k][n]; if (!f.n) continue; gl.bindVertexArray(f.v); for (let i = 0; i < (wheel(k) && n === 'line' ? shots : 1); i++) { pose(u, k, i); if (n === 'rim') gl.uniform1f(u.alpha, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.n); } }
+        for (const k of drafting ? GROUPS : SOLID) { const f = parts[k][n], runs = f.n ? show(k, n) : []; if (!runs.length) continue; for (let i = 0; i < (wheel(k) && n === 'line' ? shots : 1); i++) { pose(u, k, i); if (n === 'rim') gl.uniform1f(u.alpha, 1); sweep(f, runs, 4); } }
       }
       // Screen position (0..1) of a point on the car, for the labels
       return p => { const q = [0, 1, 3].map(i => M[i] * p[0] + M[4 + i] * p[1] + M[8 + i] * p[2] + M[12 + i]); return [(q[0] / q[2] + 1) / 2, (1 - q[1] / q[2]) / 2, q[2]]; };
-    };
+    }
   }
   const size = () => { const r = {}; for (const k of GROUPS) r[k] = { faces: model.groups[k].faces.length / 30, lines: model.groups[k].lines.length / 7, plates: model.groups[k].plates.length }; return r; };
   return { load, build, create, SLOT, spline, hex, clamp, lerp, rad, size };

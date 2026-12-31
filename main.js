@@ -16,7 +16,9 @@
   let draw = null;                                     // ready once the car has been built
   let still = !root.classList.contains('drive');       // reduced motion, or no WebGL2
   let dirty = true, footDirty = true;
-  const ready = load(Math.min(innerWidth, innerHeight) < 600 ? 2.7 : 1.75);   // larger, fewer cells on phones
+  // Larger, fewer cells on phones, and fewer again on modest devices
+  const phone = Math.min(innerWidth, innerHeight) < 600, modest = (navigator.deviceMemory || 8) <= 4 || (!phone && (navigator.hardwareConcurrency || 8) <= 4);
+  const ready = load(phone ? (modest ? 3.3 : 2.7) : modest ? 2.2 : 1.75);
 
   // ── THEME ────────────────────────────────────────────────────
   const toggle = $('#themeToggle');
@@ -63,10 +65,11 @@
   const TITLE = 4;                       // seconds until the title card appears, as the camera reaches the driver
   const SPEED = 8300, SPIN = 47;         // road, cm per second (300 km/h); wheels, radians per second
   let W, H, CH, travel = 1, dpr = 1, tall = false;
+  let heroW = 1, heroH = 1, effort = 0;  // effort: 0 everything, 1 no extra effects, 2 finished car only
   let time = still || scrollY > 40 || location.hash.length > 1 ? INTRO : 0, rate = 1, started = false;
   let went = 0, clock = 0;               // distance driven; seconds of animation
   // One number drives the whole build: 0 blank paper, 1 finished car. Scrolling on completes it, just ahead of the camera.
-  const built = () => still ? 1 : time < BUILD ? HERO * (1 - (1 - time / BUILD) ** 1.25) : HERO + .17 * span(p, .03, .42) + .13 * span(p, .42, .5);
+  const built = () => still || effort > 1 ? 1 : time < BUILD ? HERO * (1 - (1 - time / BUILD) ** 1.25) : HERO + .17 * span(p, .03, .42) + .13 * span(p, .42, .5);
   // The road comes up to speed as the car becomes able to drive
   const rush = () => still ? 1 : smooth(span(time, 1.2, BUILD));
   let p = 0;                             // smoothed scroll progress through the opening
@@ -97,7 +100,8 @@
 
   function shoot() {
     const path = PATH[tall ? 'tall' : 'wide'];
-    const o = { C, dpr, open: 0, fog: 6000, slot: null, went, blur: still ? 0 : SPEED / 60 * rush(), roll: went / SPEED * SPIN, spin: still ? 0 : SPIN / 60 * rush(), rush: rush(), build: built(), live: still ? 0 : span(time, BUILD - .5, BUILD + .8) * (1 - span(p, .02, .1)), time: clock, weight: (tall ? .9 : 1) * (dpr < 1.5 ? 1.2 : 1) };
+    fit(canvas, heroW, heroH);
+    const o = { C, dpr, light: effort > 0, open: 0, fog: 6000, slot: null, went, blur: still ? 0 : SPEED / 60 * rush(), roll: went / SPEED * SPIN, spin: still ? 0 : SPIN / 60 * rush(), rush: rush(), build: built(), live: still || effort ? 0 : span(time, BUILD - .5, BUILD + .8) * (1 - span(p, .02, .1)), time: clock, weight: (tall ? .9 : 1) * (dpr < 1.5 ? 1.2 : 1) };
     let cam, k = 0, z = 0;
     if (time < INTRO) {
       // Fast at first, easing off only at the very end, so nothing pauses on the way
@@ -164,22 +168,21 @@
   addEventListener('scroll', () => { if (scrollY > 8) skip(); wake(); }, { passive: true });
 
   // ── THE CAR IN THE FOOTER ────────────────────────────────────
-  let footDraw = null, footSeen = false, footAt = still ? 1 : 0;
+  // Drawn with the opening's canvas and copied across, so the car is only ever in memory once
+  const pen = foot.getContext('2d', { alpha: false });
+  let footSeen = false, footAt = still ? 1 : 0;
   function drawFoot() {
-    if (!footDraw) return;
+    if (!draw || !foot.width) return;
+    fit(canvas, foot.width, foot.height);
     const narrow = foot.clientWidth < 760, left = 1500 * (1 - footAt) ** 1.5;
     const cam = narrow ? { eye: [-330, 230, 620], at: [270, 40, 0], fov: 44, ax: .5, ay: .36 } : { eye: [-330, 170, 560], at: [270, 45, 0], fov: 34, ax: .6, ay: .42 };
     if (narrow) cam.fov = 2 * Math.atan(Math.tan(rad(26)) * .5 * foot.clientHeight / foot.clientWidth * 1.14) * 180 / Math.PI;
-    footDraw({ C, dpr: foot.width / foot.clientWidth, cam, open: 0, fog: 6000, shift: left, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, spin: still ? 0 : SPIN / 60, weight: .85 });
+    draw({ C, light: effort > 0, dpr: foot.width / foot.clientWidth, cam, open: 0, fog: 6000, shift: left, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, spin: still ? 0 : SPIN / 60, weight: .85 });
+    pen.drawImage(canvas, 0, 0);
   }
-  // Prepared shortly before it is needed, so scrolling into it stays smooth
-  new IntersectionObserver((es, me) => {
-    if (!es.some(e => e.isIntersecting)) return;
-    me.disconnect(); ready.then(() => create(foot, true)).then(d => { footDraw = d; sizeFoot(); footDirty = true; wake(); });
-  }, { rootMargin: '1200px 0px' }).observe(footer);
-  new IntersectionObserver(es => { footSeen = es[0].isIntersecting; wake(); }, { rootMargin: '0px 0px -30% 0px' }).observe(footer);
+  new IntersectionObserver(es => { footSeen = es[0].isIntersecting; dirty = footDirty = true; wake(); }, { rootMargin: '0px 0px -30% 0px' }).observe(footer);
   function sizeFoot() {
-    const d = Math.min(devicePixelRatio || 1, 2);
+    const d = sharpness(foot.clientWidth, foot.clientHeight);
     foot.width = Math.round(foot.clientWidth * d); foot.height = Math.round(foot.clientHeight * d);
   }
 
@@ -263,15 +266,61 @@
   const showTitle = () => root.classList.add('titled');
   setTimeout(() => { if (!started) showTitle(); }, 5000);   // a slow computer still gets the name while it loads
 
+  // ── KEEPING IT SMOOTH ────────────────────────────────────────
+  // Watches how long frames really take. When a device can't keep up it gives away sharpness first,
+  // then effects, then the build itself; when there is room to spare it takes sharpness back.
+  const SHARP = [1, .82, .67, .55];
+  let level = modest ? 1 : 0, calm = 0, best = 0, limit = 21, trail = [], times = [], stuck = 0;
+  const failed = [0, 0, 0, 0];
+  function pace(gap) {
+    if (gap > 400) {                                    // once: the page was paused. Again and again: far too slow
+      times = [];
+      if (++stuck < 3) return;
+      stuck = 0;
+      if (effort > 1) rest();
+      else { effort = 2; level = best = SHARP.length - 1; resize(); }
+      return;
+    }
+    times.push(gap);
+    if (times.length < 20) return;
+    stuck = 0;
+    const sorted = times.sort((a, b) => a - b), mid = sorted[10], steady = sorted[16] - sorted[3] < 5;
+    times = [];
+    if (mid > limit) {
+      calm = 0; trail.push(mid);
+      // Battery saver holds some phones at exactly 30 frames a second. Less work won't help there, so stop trying.
+      if (steady && trail.length > 2 && trail.slice(-3).every(t => Math.abs(t - 33.3) < 1.5)) { limit = 38; level = best = modest ? 1 : 0; effort = 0; resize(); return; }
+      if (level < SHARP.length - 1) {
+        if (++failed[level] > 1) best = Math.max(best, level + 1);      // tried twice: don't go back there
+        level += mid > 40 && level < SHARP.length - 2 ? 2 : 1; resize();
+      }
+      else if (effort < 2 && mid > (effort ? 40 : 26)) effort++;
+      else if (effort > 1 && mid > 90) rest();
+    } else {
+      trail = [];
+      if (mid < 18.5 && level > best && !effort && ++calm > 12) { calm = 0; level--; resize(); }
+    }
+  }
+  // Last resort: a still picture of the finished car on a plain page, as for reduced motion
+  function rest() {
+    if (still) return;
+    const mark = $('#projects'), y = mark.getBoundingClientRect().top, past = scrollY > travel;
+    still = true; onPrint = false; time = INTRO; effort = 2; footAt = 1; p = 0;
+    root.classList.remove('drive');
+    for (const el of [card, about, stage, canvas]) el.removeAttribute('style');
+    card.inert = false;
+    paintBar(); showTitle(); sectionWatch.observe(about); layout();
+    if (scrollY) scrollTo({ top: past ? scrollY + mark.getBoundingClientRect().top - y : 0, behavior: 'instant' });
+  }
+  function resize() { sizeCanvas(); sizeFoot(); footDirty = true; }
+
   // ── MAIN LOOP: runs only while something is moving ───────────
-  let raf = 0, last = 0, slow = 0, quality = 1;
+  let raf = 0, last = 0;
   function frame(now) {
     raf = 0;
     if (document.hidden) { last = 0; return; }
     const gap = last ? now - last : 16, dt = Math.min(.05, gap / 1000);
-    // On a phone that can't keep up, trade sharpness for smoothness
-    slow = gap > 25 && gap < 250 ? slow + 1 : Math.max(0, slow - .5);
-    if (slow > 14 && quality > .5) { quality -= .2; slow = 0; sizeCanvas(); }
+    if (last && draw) pace(gap);
     last = now;
     let busy = false;
     if (started && time < INTRO) {
@@ -293,8 +342,8 @@
       if (onPrint && scrollY < travel + H) dirty = true;
       if (footSeen) footDirty = true;
     }
-    if (dirty) { shoot(); dirty = false; }
-    if (footSeen && footDraw) {
+    if (dirty && !footSeen) { shoot(); dirty = false; }
+    if (footSeen && draw) {
       if (footAt < 1) { footAt = Math.min(1, footAt + (1.004 - footAt) * (1 - Math.exp(-dt * 2.2))); footDirty = busy = true; }
       if (footDirty) { drawFoot(); footDirty = false; }
     }
@@ -306,9 +355,11 @@
   document.addEventListener('visibilitychange', wake);
 
   // ── LAYOUT ───────────────────────────────────────────────────
+  // Pixels drawn per CSS pixel: capped on huge screens, and never so low that the lines turn to mush
+  const sharpness = (w, h) => { const full = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.2e6 / Math.max(1, w * h))); return Math.max(Math.min(full, .75), full * SHARP[level]); };
+  function fit(c, w, h) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
   function sizeCanvas() {
-    dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(6e6 / (W * CH))) * quality;
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(CH * dpr);
+    dpr = sharpness(W, CH); heroW = Math.round(W * dpr); heroH = Math.round(CH * dpr);
     dirty = true;
   }
   function layout() {
@@ -316,12 +367,16 @@
     travel = Math.max(1, hero.offsetHeight - H);
     sizeCanvas();
     tall = W < H * .9;
-    specs.forEach((el, i) => el.classList.toggle('spec-end', tall && SPECS[i].end));
+    specs.forEach((el, i) => el.classList.toggle('spec-end', !!(tall && SPECS[i].end)));
     sizeFoot();
     tracks.forEach(buildTrack);
     dirty = footDirty = true;
     wake();
   }
+  // Phones short of memory may take the graphics away; put the car back when they return
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); draw = null; canvas.classList.remove('on'); });
+  canvas.addEventListener('webglcontextrestored', () => create(canvas, true, ready).then(d => { if (!d) return; draw = d; canvas.classList.add('on'); layout(); }).catch(() => {}));
+
   let resizeTimer, lastW = innerWidth, lastH = innerHeight;
   addEventListener('resize', () => {
     // Phones fire resize when the address bar slides; ignore those.
@@ -333,14 +388,11 @@
   paintTheme();
   layout();
   // Let the title card appear first; starting the graphics can hold the page up for a moment
-  new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 30))).then(() => create(canvas, still || time >= INTRO, ready)).then(d => {
+  new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 30))).then(() => create(canvas, still || time >= INTRO, ready)).catch(() => null).then(d => {
     draw = d;
-    if (!draw && !still) {
-      // No WebGL2: fall back to a plain, unanimated page
-      still = true; onPrint = false; time = INTRO;
-      root.classList.remove('drive', 'print');
-      for (const el of [card, about, stage]) el.removeAttribute('style');
-    }
+    if (!draw && !still && !(canvas.getContext('webgl2') || { isContextLost() {} }).isContextLost()) {
+      rest();                              // no WebGL2: a plain, unanimated page
+    } else if (draw && draw.slow) rest();
     started = true; layout();
     canvas.classList.add('on');
   });
