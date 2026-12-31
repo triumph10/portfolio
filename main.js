@@ -1,6 +1,6 @@
-/* The opening is one camera move around a 3D drawing of an F1 car (car.js).
-   The car is at speed the whole time. The camera meets it head-on and sweeps past
-   the front wing up to the driver without stopping. After that, scroll takes the camera round to the rear wing, opens the
+/* The opening is one camera move around a 3D F1 car (car.js). The car starts as a
+   blueprint; nano cells then build its body from the nose back while the camera
+   sweeps past the front wing up to the driver. After that, scroll takes the camera round to the rear wing, opens the
    DRS and flies through the slot into the page. */
 (() => {
   const root = document.documentElement;
@@ -16,12 +16,12 @@
   let draw = null;                                     // ready once the car has been built
   let still = !root.classList.contains('drive');       // reduced motion, or no WebGL2
   let dirty = true, footDirty = true;
-  const ready = load();
+  const ready = load(Math.min(innerWidth, innerHeight) < 600 ? 2.7 : 1.75);   // larger, fewer cells on phones
 
   // ── THEME ────────────────────────────────────────────────────
   const toggle = $('#themeToggle');
   // The opening keeps its own colours in both themes. red is the accent.
-  const C = { back: hex('#000000'), body: hex('#050506'), lit: hex('#3b3c40'), ink: hex('#f4f2ee'), red: hex('#e2b558') };
+  const C = { back: hex('#02050c'), body: hex('#050506'), lit: hex('#3b3c40'), ink: hex('#f4f2ee'), red: hex('#e2b558') };
   let paper = [1, 1, 1];
   function paintTheme() {
     const dark = root.dataset.theme === 'dark';
@@ -36,7 +36,7 @@
   let onPrint = !still;
   function paintBar() {
     root.classList.toggle('print', onPrint);
-    $('meta[name="theme-color"]').content = onPrint ? '#000000' : cssVar('--sheet');
+    $('meta[name="theme-color"]').content = onPrint ? '#02050c' : cssVar('--sheet');
   }
   toggle.addEventListener('click', () => {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -58,10 +58,16 @@
 
   // ── CAMERA ───────────────────────────────────────────────────
   const INTRO = 4.8;                     // seconds until the camera settles on the driver
+  const BUILD = 3.7;                     // seconds for the car to draw and build itself
+  const HERO = .7;                       // how finished it is while the title card shows
   const SPEED = 8300, SPIN = 47;         // road, cm per second (300 km/h); wheels, radians per second
   let W, H, CH, travel = 1, dpr = 1, tall = false;
   let time = still || scrollY > 40 || location.hash.length > 1 ? INTRO : 0, rate = 1, started = false;
-  let went = 0;                          // distance driven
+  let went = 0, clock = 0;               // distance driven; seconds of animation
+  // One number drives the whole build: 0 blank paper, 1 finished car. Scrolling on completes it.
+  const built = () => still ? 1 : time < BUILD ? HERO * (1 - (1 - time / BUILD) ** 1.25) : lerp(HERO, 1, smooth(span(p, .03, .2)));
+  // The road comes up to speed as the car becomes able to drive
+  const rush = () => still ? 1 : smooth(span(time, 1.2, BUILD));
   let p = 0;                             // smoothed scroll progress through the opening
 
   // Each row: when, camera position, what it looks at, field of view, where that lands on screen.
@@ -90,7 +96,7 @@
 
   function shoot() {
     const path = PATH[tall ? 'tall' : 'wide'];
-    const o = { C, dpr, open: 0, fog: 6000, slot: null, went, blur: still ? 0 : SPEED / 60, roll: went / SPEED * SPIN, spin: still ? 0 : SPIN / 60, weight: (tall ? .9 : 1) * (dpr < 1.5 ? 1.2 : 1) };
+    const o = { C, dpr, open: 0, fog: 6000, slot: null, went, blur: still ? 0 : SPEED / 60 * rush(), roll: went / SPEED * SPIN, spin: still ? 0 : SPIN / 60 * rush(), rush: rush(), build: built(), live: still ? 0 : span(time, BUILD - .5, BUILD + .8) * (1 - span(p, .02, .1)), time: clock, weight: (tall ? .9 : 1) * (dpr < 1.5 ? 1.2 : 1) };
     let cam, k = 0, z = 0;
     if (time < INTRO) {
       // Fast at first, easing off only at the very end, so nothing pauses on the way
@@ -111,7 +117,7 @@
     }
     if (!still) {
       // A little life in the camera, as if mounted on a chase car
-      const s = went / SPEED, calm = 1 - span(z, 0, .3);
+      const s = went / SPEED, calm = (1 - span(z, 0, .3)) * rush();
       cam.eye[1] += (Math.sin(s * 6.3) * .22 + Math.sin(s * 17.9) * .13 + Math.sin(s * 41) * .06) * calm;
       cam.eye[2] += Math.sin(s * 3.3) * .35 * calm;
     }
@@ -147,7 +153,7 @@
     card.style.transform = out ? `translateX(${(-out * 70).toFixed(1)}px)` : '';
     card.style.opacity = 1 - out;
     card.style.visibility = gone ? 'hidden' : '';
-    card.inert = gone || time < INTRO - .6;
+    card.inert = gone;
   }
 
   // Any scroll, tap or key fast-forwards the opening.
@@ -167,7 +173,7 @@
   // Prepared shortly before it is needed, so scrolling into it stays smooth
   new IntersectionObserver((es, me) => {
     if (!es.some(e => e.isIntersecting)) return;
-    me.disconnect(); ready.then(() => { footDraw = create(foot); sizeFoot(); footDirty = true; wake(); });
+    me.disconnect(); ready.then(() => create(foot, true)).then(d => { footDraw = d; sizeFoot(); footDirty = true; wake(); });
   }, { rootMargin: '1200px 0px' }).observe(footer);
   new IntersectionObserver(es => { footSeen = es[0].isIntersecting; wake(); }, { rootMargin: '0px 0px -30% 0px' }).observe(footer);
   function sizeFoot() {
@@ -267,7 +273,6 @@
       time = Math.min(INTRO, time + dt * rate);
       dirty = busy = true;
     }
-    if (time > INTRO - .7) root.classList.add('titled');
     if (!still && time >= INTRO) {
       const to = clamp(scrollY / travel, 0, 1), d = to - p;
       if (d) {
@@ -278,7 +283,7 @@
     // Keep driving for as long as the car is in view
     const driving = !still && draw && (footSeen || (onPrint && scrollY < travel + H));
     if (driving) {
-      went += SPEED * dt; busy = true;
+      went += SPEED * dt * (footSeen ? 1 : rush()); clock += dt; busy = true;
       if (onPrint && scrollY < travel + H) dirty = true;
       if (footSeen) footDirty = true;
     }
@@ -319,21 +324,18 @@
     clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 80);
   });
 
-  card.inert = time < INTRO;
   paintTheme();
   layout();
-  ready.then(() => {
-    draw = create(canvas);
+  // Let the title card appear first; starting the graphics can hold the page up for a moment
+  new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 30))).then(() => create(canvas, still || time >= INTRO, ready)).then(d => {
+    draw = d;
     if (!draw && !still) {
       // No WebGL2: fall back to a plain, unanimated page
       still = true; onPrint = false; time = INTRO;
       root.classList.remove('drive', 'print');
       for (const el of [card, about, stage]) el.removeAttribute('style');
-      card.inert = false;
     }
     started = true; layout();
     canvas.classList.add('on');
   });
-  // On a very slow device, don't make anyone wait for the car to read the title card
-  setTimeout(() => { if (!started) { time = INTRO; root.classList.add('titled'); dirty = true; wake(); } }, 4000);
 })();
