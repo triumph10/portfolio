@@ -35,7 +35,7 @@ function raceCar() {
 
   // ── MODEL BUILDER ────────────────────────────────────────────
   // Line kinds: 0 edge, 1 fine panel line, 2 gold, 3 strong edge, 4 to 6 blue light (core, halo, wide halo), 10 + d construction line drawn at moment d
-  // Materials (mat): 0 black, 1 red lacquer, 2 gold
+  // Materials (mat): 0 black, 1 satin graphite, 2 gold
   // inner: machinery that only shows in the blueprint. draft: construction lines.
   const GROUPS = ['car', 'front', 'rear', 'flap', 'inner', 'draft'], SOLID = GROUPS.slice(0, 4), WIDE = 512;
   let model = null;
@@ -296,9 +296,6 @@ function raceCar() {
       return [x, (yt + yb) / 2 + (yt - yb) / 2 * max(0, 1 - abs(z / hw) ** n) ** (1 / n) + .45, z];
     };
     letter('car', top, .2, 0, '10', 11, 1, -1, { turn: true });
-    letter('car', top, .5, 0, 'SIDDESH', 5, 1, -1, { turn: true });
-    letter('car', nose, .67, .2, 'AWS', 9, 1, 1, { mirror: true });
-    letter('car', nose, .87, .21, 'FASTAPI', 7, 1, 1, { mirror: true });
     // Air speed sensor: a swept blade with a tapered probe
     surface('car', { crease: 40, tone: .2 }, s => { const f = (u, v) => { const a = v * 2 * PI, k = lerp(3.4, 1.5, u); return [lerp(162, 157.5, u) + cos(a) * k, lerp(60, 70.6, u), sin(a) * lerp(.75, .45, u)]; }; s.grid(f, 6, 14); s.fan(ring(f, 1, 14)); });
     surface('car', { crease: 50, tone: .2 }, s => { const f = shell([[144, .12, 70.72, 70.48, 2], [147, .42, 71.02, 70.18, 2], [154, .62, 71.22, 69.98, 2], [159, .7, 71.3, 69.9, 2], [162, .2, 70.8, 70.4, 2]]); s.grid(f, 12, 10); });
@@ -328,7 +325,6 @@ function raceCar() {
     };
     surface('car', { crease: 45, mat: 1 }, s => s.grid(cover, 44, 48, [2, 7, 12, 17, 22, 27, 32, 37, 41], [5, 9, 13, 17, 21, 27, 31, 35, 39, 43]));
     letter('car', cover, .235, .72, '10', 21, 1, 1, { mirror: true });
-    letter('car', cover, .53, .75, 'PYTHON', 9, 1, 1, { mirror: true });
     // Intake mouth
     const mouth = (r, x) => (u, v) => { const a = v * 2 * PI, k = lerp(1, r, u); return [lerp(300, x, u), 93 + 14.5 * k * sin(a) * (sin(a) > 0 ? 1 : .9), (13 - 2.5 * sin(a)) * k * cos(a)]; };
     surface('car', { kind: 3 }, s => s.grid(mouth(.8, 299), 1, 36));
@@ -348,8 +344,6 @@ function raceCar() {
     surface('car', { mirror: true, crease: 45, mat: 1 }, s => s.grid(pod, 44, 48, [2, 7, 12, 17, 22, 27, 32, 37, 41], [2, 5, 8, 12, 16, 19, 44]));
     surface('car', { mirror: true, tone: -1 }, s => { const f = (u, v) => { const p = pod(0, v); return [lerp(262, 276, u), lerp(p[1], 52, .1 * u + .1), lerp(p[2], 57, .1 * u + .1)]; }; s.grid(f, 1, 48); s.fan(ring(f, 1, 48)); });
     surface('car', { mirror: true, kind: 3 }, s => s.grid((u, v) => { const p = pod(0, v); return [262 - u * .4, lerp(p[1], 52, .1 * u), lerp(p[2], 57, .1 * u)]; }, 1, 48));
-    letter('car', pod, .24, .235, 'DOCKER', 13, 1, 1, { mirror: true });
-    letter('car', pod, .53, .235, 'TERRAFORM', 9, 1, 1, { mirror: true });
     for (let i = 0; i < 10; i++) stroke('car', curve(t => { const p = pod(.42 + i * .03 + t * .012, .06 + t * .07); return [p[0], p[1] + .25, p[2]]; }, 6), 0, true);
     // Side impact fins ahead of the sidepod
     plate('car', [[236, 14], [262, 10], [270, 34], [258, 36], [246, 30]], 45, 45.8);
@@ -375,13 +369,11 @@ function raceCar() {
     const element = (dx, dy, c, dc, a, da) => (s, v) => { const k = 1 - .25 * s; return wingPoint(wingX(s) + dx * k, wingY(s) + dy * k, rad(a - da * s), c - dc * s, v, s * 95, .1, .1); };
     const E = [element(0, 0, 27, 4, 4, 1), element(20, 4.2, 20, 4, 13, 4), element(34, 9.6, 17, 5, 21, 8), element(46.5, 16.4, 14, 5, 29, 14)];
     surface('car', { crease: 50 }, s => s.grid((u, v) => { const q = u * 2 - 1, p = E[0](abs(q), v); return q < 0 ? flipZ(p) : p; }, 48, 20, [12, 36]));
-    E.slice(1).forEach((f, i) => surface('car', { crease: 50, mirror: true, mat: i === 2 ? 1 : i ? 2 : 0 }, s => {
+    E.slice(1).forEach((f, i) => surface('car', { crease: 50, mirror: true, mat: i ? 1 : 0 }, s => {
       const h = (u, v) => f(lerp(.13 + i * .015, 1, u), v);
       s.grid(h, 24, 20, [8, 17]); s.fan(ring(h, 0, 20));
     }));
     const wingTop = (u, v) => { const p = E[0](u, lerp(.06, .42, v)); return [p[0], p[1] + .2, p[2]]; };
-    letter('car', wingTop, .62, .42, 'GITHUB ACTIONS', 6, 1, 1, { mirror: true });
-    letter('car', (u, v) => { const p = E[3](u, lerp(.04, .46, v)); return [p[0] - .1, p[1] + .2, p[2]]; }, .58, .5, 'FAISS', 7, 1, 1, { mirror: true });
     const curl = (o) => (x, y) => 95 + o + 3.5 * clamp((y - 14) / 18, 0, 1) ** 2;
     plate('car', [[8, 5], [30, 4], [60, 4], [66, 8], [66, 17], [62, 26], [54, 31.5], [44, 32], [34, 27], [22, 17], [11, 10]], curl(0), curl(1.1), { mat: 1 });
     plate('car', [[12, 3.6], [64, 3.6], [66, 5], [10, 5]], 88, 99);
@@ -445,7 +437,7 @@ function raceCar() {
     stroke('car', curve(t => deg(lerp(-180, 180, t), -11), 60), 1);
     stroke('car', curve(t => deg(lerp(-104, 104, t), -4.9 + 2.2 * clamp((abs(t * 2 - 1) - .45) / .55, 0, 1)), 50), 1);
     // Rear spoiler
-    surface('car', { crease: 40, mat: 2 }, s => {
+    surface('car', { crease: 40, mat: 1 }, s => {
       const f = (u, v) => { const l = lerp(130, 230, u), k = sin(u * PI) ** .5; return v < .8 ? deg(l, lerp(1.5, 8.2, v / .8), .1 + 2.8 * k * (v / .8) ** 2) : deg(l, lerp(8.2, 9.6, (v - .8) / .2), lerp(.1 + 2.8 * k, .05, (v - .8) / .2)); };
       s.grid(f, 28, 10);
     });
@@ -457,7 +449,7 @@ function raceCar() {
     letter('car', (u, v) => deg(lerp(80, 170, u), lerp(10, -6, v), .2), .42, .42, '10', 5.6, 1, 1, { mirror: true });
 
     // ── Mirrors
-    surface('car', { mirror: true, crease: 40, tone: .1, mat: 2 }, s => { const f = shell([[238, 7, 79, 73, 4], [242, 10, 80.5, 72.5, 4], [250, 10, 80, 73, 4]], () => 46); s.grid(f, 6, 28); s.fan(ring(f, 0, 28)); s.fan(ring(f, 1, 28)); });
+    surface('car', { mirror: true, crease: 40, tone: .1, mat: 1 }, s => { const f = shell([[238, 7, 79, 73, 4], [242, 10, 80.5, 72.5, 4], [250, 10, 80, 73, 4]], () => 46); s.grid(f, 6, 28); s.fan(ring(f, 0, 28)); s.fan(ring(f, 1, 28)); });
     tube('car', [[247, 73, 46], [250, 66, 34]], [.35, 1.2], { mirror: true }, 8);
     tube('car', [[247, 76, 38], [252, 68, 33]], [.35, 1], { mirror: true }, 8);
 
@@ -482,7 +474,6 @@ function raceCar() {
       for (let i = 0; i < 10; i++) for (const e of [0, .2]) stroke(group, curve(t => { const [, o, r] = spline(D, lerp(4.2, 2, t)); return at(r, i * PI / 5 + e + t * .28 - e * t * .3, o + .25); }, 6), e ? 1 : 0, true);
       stroke(group, curve(t => at(2.4, round(t * 6) * PI / 3, .8 * w), 6), 3, true);
       for (const a of [.35, .35 + PI]) stroke(group, curve(t => at(34, a + t * 2.1, w * .955), 30), 2, true);
-      for (const [a, t] of [[-.9, 'PYTHON'], [-.9 + PI, 'CLOUD']]) letter(group, (u, v) => at(lerp(33.4, 26.4, v), u * 2 * PI, w * 1.012), -a / (2 * PI) + .5, .5, t, 5, -1, 1, { mirror: true });
       surface('car', { mirror: true, crease: 40 }, s => { const f = (u, v) => at(21, v * 2 * PI, lerp(-w - 7, -w * .7, u)); s.grid(f, 1, 40); s.fan(ring(f, 0, 40)); });
     }
     wheel('front', 105, 84, 15.5);
@@ -505,14 +496,12 @@ function raceCar() {
     const side = soften([[488, 70], [486, 95], [491, 103.5], [548, 103.5], [553, 100], [553, 74], [547, 61], [533, 50.5], [516, 43], [505, 44], [500, 56]]);
     plate('car', side, 47.6, 49, { mat: 1 });
     for (let i = 0; i < 4; i++) stroke('car', [[505, 95 - i * 2.6, 49.2], [540 - i * 3, 95 - i * 2.6, 49.2]], 1, true);
-    letter('car', (u, v) => [lerp(486, 552, u), lerp(102, 40, v), 49.2], .5, .42, 'AWS', 11, 1, 1, { mirror: true });
     plate('car', [[500, 44], [512, 44], [508, 62], [503, 80], [506, 90], [517, 92], [517, 95], [502, 95], [497, 84], [499, 62]], -1, 1, { mirror: false });
     surface('car', { crease: 40, tone: .3 }, s => { const f = shell([[504, 1.6, 97, 93, 2.6], [510, 2.6, 98.5, 92, 3], [522, 2.4, 98.5, 93.5, 3], [527, 1.4, 98, 95, 2.6]]); s.grid(f, 8, 20); s.fan(ring(f, 0, 20)); s.fan(ring(f, 1, 20)); });
 
     // The DRS flap is built level; the renderer turns it about its rear edge
     const flap = (u, v) => wingPoint(525, 98, 0, 22, v, lerp(-47.3, 47.3, u), .1, .07);
     surface('flap', { crease: 50, tone: .3, kind: 3, mat: 1 }, s => { s.grid(flap, 20, 26, [5, 15]); s.fan(ring(flap, 0, 26)); s.fan(ring(flap, 1, 26)); });
-    letter('flap', (u, v) => { const p = flap(u, lerp(.94, .56, v)); return [p[0], p[1] - .15, p[2]]; }, .5, .42, 'SIDDESH PATIL', 9.5, -1, 1);
 
     // ── Inside the car, seen only in the blueprint
     const box = (rows, cols = [4, 12, 20, 28], bend) => surface('inner', { crease: 40 }, s => { const f = shell(rows, bend); s.grid(f, 8, 32, [0, 2, 4, 6, 8], cols); s.fan(ring(f, 0, 32)); s.fan(ring(f, 1, 32)); });
@@ -616,7 +605,7 @@ function raceCar() {
   }
 
   // ── LETTERING TEXTURE ────────────────────────────────────────
-  const WORDS = ['10', 'SIDDESH', 'SIDDESH PATIL', 'AWS', 'FASTAPI', 'PYTHON', 'DOCKER', 'TERRAFORM', 'GITHUB ACTIONS', 'FAISS', 'CLOUD'];
+  const WORDS = ['10', 'SIDDESH'];
   function atlas() {
     const cv = document.createElement('canvas'), cx = cv.getContext('2d'), table = {}, line = 150;
     cv.width = 2048; cv.height = 1024;
@@ -678,7 +667,7 @@ function raceCar() {
     return q;
   }
   float drawn(vec3 p){ return p.x / 560. * .72 + chance(floor(p * .31)) * .24; }                       // when the pencil reaches p
-  vec3 hot(float h){ return mix(mix(vec3(.42, .015, .012), vec3(.95, .4, .07), smoothstep(0., .55, h)), vec3(1., .78, .4), smoothstep(.5, 1., h)); }`;
+  vec3 hot(float h){ return mix(mix(vec3(.2, .08, .015), vec3(.95, .48, .1), smoothstep(0., .55, h)), vec3(1., .78, .4), smoothstep(.5, 1., h)); }`;
   // Which hexagon a point is in, and where inside it (centre 0, flat edge at .866)
   const HEX = `
   vec4 hexAt(vec2 g){
@@ -702,7 +691,12 @@ function raceCar() {
     float env = .05 + .3 * sky + .75 * lamp + .8 * pass, fres = .07 + .93 * pow(1. - nv, 4.);
     vec3 c;
     if (mat > 1.5) c = vec3(1., .69, .27) * (env + .05 + .12 * key) + vec3(.25) * lamp * lamp;
-    else if (mat > .5) c = mix(vec3(.045, 0., .003), vec3(.6, .012, .022), clamp(pow(key, 1.4) * .75 + tone * .2, 0., 1.)) + vec3(1., .42, .36) * env * fres * .9;
+    else if (mat > .5) {
+      // Satin graphite: nearly black, shaped by a crisp strip light above, a low side light and a cool edge
+      float strip = smoothstep(.3, .42, q.y) * (1. - smoothstep(.56, .8, q.y)), low = exp(-pow((q.y - .1) / .13, 2.)) * smoothstep(.3, .9, abs(q.z));
+      c = mix(vec3(.017, .018, .021), vec3(.082, .085, .092), clamp(key * .8 + tone * .2, 0., 1.))
+        + vec3(.95, .97, 1.) * (strip * .17 + low * .2 + pass * .08 + env * .5 * pow(1. - nv, 5.)) + vec3(.2, .42, .6) * pow(1. - nv, 4.) * .22;
+    }
     else c = mix(body, lit, clamp(key * .3 + tone * .25, 0., 1.)) + ink * env * fres * .6;
     return mix(c, back, clamp(-tone, 0., 1.) * .8);
   }`;
@@ -806,7 +800,7 @@ function raceCar() {
       }`,
       `#version 300 es
       precision highp float; in vec3 vn, vp; in vec2 hx; in float q; flat in float mat, tone, seed; uniform vec3 eye; out vec4 o;` + HEX + PAINT + `
-      vec3 hot(float h){ return mix(mix(vec3(.42, .015, .012), vec3(.95, .4, .07), smoothstep(0., .55, h)), vec3(1., .78, .4), smoothstep(.5, 1., h)); }
+      vec3 hot(float h){ return mix(mix(vec3(.2, .08, .015), vec3(.95, .48, .1), smoothstep(0., .55, h)), vec3(1., .78, .4), smoothstep(.5, 1., h)); }
       void main(){
         vec3 v = normalize(eye - vp), n = normalize(vn); n *= sign(dot(n, v) + 1e-6);
         float e = hexEdge(hx), w = fwidth(e), rim = 1. - smoothstep(.05, .07 + w * 1.5, e), groove = (1. - smoothstep(0., .03 + w, abs(e - .3))) * clamp(1.2 - w * 5., 0., 1.);
@@ -928,7 +922,7 @@ function raceCar() {
         c = mix(c, ink, strip(z, 150., 159., wz) * dash(x, 1750., .4, wx) * .7);
         c = mix(c, ink, strip(z, 500., 514., wz) * .8);
         float k = dash(x, 875., .5, wx);
-        c = mix(c, mix(ink * .8, vec3(.62, .03, .04), k), strip(z, 514., 590., wz) * .85);
+        c = mix(c, mix(ink * .8, vec3(.07, .08, .1), k), strip(z, 514., 590., wz) * .85);
         c = mix(c, back, smoothstep(590., 600., z) * .75);
         c = mix(c, ink, step(600., z) * dash(x, 1750., .02, wx) * .5);
         c = mix(paperC, c + cyan * dash(g.y + .6, 100., .012, wg) * .05, rush);

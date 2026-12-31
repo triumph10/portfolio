@@ -60,6 +60,7 @@
   const INTRO = 4.8;                     // seconds until the camera settles on the driver
   const BUILD = 3.7;                     // seconds for the car to draw and build itself
   const HERO = .7;                       // how finished it is while the title card shows
+  const TITLE = 4;                       // seconds until the title card appears, as the camera reaches the driver
   const SPEED = 8300, SPIN = 47;         // road, cm per second (300 km/h); wheels, radians per second
   let W, H, CH, travel = 1, dpr = 1, tall = false;
   let time = still || scrollY > 40 || location.hash.length > 1 ? INTRO : 0, rate = 1, started = false;
@@ -258,6 +259,9 @@
     });
   });
 
+  const showTitle = () => root.classList.add('titled');
+  setTimeout(() => { if (!started) showTitle(); }, 5000);   // a slow computer still gets the name while it loads
+
   // ── MAIN LOOP: runs only while something is moving ───────────
   let raf = 0, last = 0, slow = 0, quality = 1;
   function frame(now) {
@@ -273,6 +277,7 @@
       time = Math.min(INTRO, time + dt * rate);
       dirty = busy = true;
     }
+    if (time >= TITLE) showTitle();
     if (!still && time >= INTRO) {
       const to = clamp(scrollY / travel, 0, 1), d = to - p;
       if (d) {

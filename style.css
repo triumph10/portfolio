@@ -77,7 +77,12 @@ html:not(.drive) .specs{display:none;}
 /* Title card, like the driver caption on a race broadcast */
 .card{width:min(100%,max(27rem,28vw));}
 .who{display:flex;width:fit-content;max-width:100%;background:var(--text);color:var(--sheet);clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%);padding-right:44px;}
-.num{display:grid;place-items:center;background:#a3151c;color:#f3c76b;font:italic 900 clamp(2.1rem,3.2vw,4.6rem)/1 Anybody,sans-serif;padding:0 26px 0 16px;clip-path:polygon(0 0,100% 0,calc(100% - 15px) 100%,0 100%);}
+.num{display:grid;place-items:center;background:#e2b558;color:#0b0b0d;font:italic 900 clamp(2.1rem,3.2vw,4.6rem)/1 Anybody,sans-serif;padding:0 26px 0 16px;clip-path:polygon(0 0,100% 0,calc(100% - 15px) 100%,0 100%);}
+/* It wipes in once the camera reaches the driver (main.js adds .titled) */
+.drive .who{transition:clip-path .45s cubic-bezier(.2,.8,.2,1);}
+.drive .card-body{clip-path:inset(0);transition:clip-path .5s cubic-bezier(.2,.8,.2,1) .15s;}
+.drive:not(.titled) .who{clip-path:polygon(0 0,0 0,-26px 100%,0 100%);}
+.drive:not(.titled) .card-body{clip-path:inset(0 100% 0 0);}
 .who > div{padding:10px 0 11px 10px;}
 .who h1{font:900 clamp(1.5rem,2.3vw,3.4rem)/1.05 Anybody,sans-serif;font-stretch:88%;}
 .who p{font-weight:600;line-height:1.25;margin-top:3px;}
